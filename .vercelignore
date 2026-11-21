@@ -1,0 +1,7 @@
+.local-ai/
+.pnpm-store/
+.env*
+node_modules/
+**/dist/
+output/
+test-results/

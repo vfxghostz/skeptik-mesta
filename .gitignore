@@ -1,0 +1,14 @@
+node_modules/
+.pnpm-store/
+.local-ai/
+.vercel/
+dist/
+.env
+.env.*
+!.env.example
+playwright-report/
+test-results/
+coverage/
+output/
+
+.vercel

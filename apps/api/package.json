@@ -1,0 +1,18 @@
+{
+  "name": "@skeptik/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "start": "tsx src/index.ts",
+    "test": "tsx --test src/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@skeptik/core": "workspace:*",
+    "fastify": "5.12.8",
+    "openai": "7.62.0",
+    "zod": "4.6.7"
+  }
+}

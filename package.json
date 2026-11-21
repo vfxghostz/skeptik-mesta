@@ -1,0 +1,21 @@
+{
+  "name": "skeptik-mesta",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.25.0",
+  "engines": { "node": ">=22.12.0" },
+  "scripts": {
+    "dev": "concurrently --kill-others --names api,web \"pnpm --filter @skeptik/api dev\" \"pnpm --filter ./apps/web dev\"",
+    "build": "pnpm -r --if-present run build",
+    "test": "pnpm -r --if-present run test",
+    "typecheck": "pnpm -r --if-present run typecheck",
+    "model": "pwsh -NoProfile -File ./scripts/start-local-model.ps1",
+    "demo": "pnpm --filter ./apps/web preview --host 127.0.0.1 --port 4173 --strictPort"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "concurrently": "^9.2.1",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.3"
+  }
+}
