@@ -5,3 +5,4 @@ node_modules/
 **/dist/
 output/
 test-results/
+docs/presentation-prompt.md

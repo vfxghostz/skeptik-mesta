@@ -41,7 +41,7 @@ test('bad data is rejected and assistant shows an honest local fallback', async 
   assert.equal(result.status, 'demo');
   assert.equal(result.model, null);
   assert.ok(result.evidenceIds.includes(scenarioCase.source.id));
-  assert.match(result.reason, /Ключ OpenAI/);
+  assert.match(result.reason, /Ключ Gemini/);
 });
 
 test('the explicit reviewer action accepts a mocked live provider', async t => {

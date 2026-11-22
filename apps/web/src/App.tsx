@@ -1,364 +1,260 @@
-import { scenarioCase, type Assessment, type RiskStatus, type ScenarioKey } from "@skeptik/core"
+import {
+  isPlannerPoint, plannerBusinessTypes, plannerScales, plannerZones,
+  type PlannerBusinessId, type PlannerResult, type PlannerScale, type PlannerZoneId, type Position,
+} from "@skeptik/core"
 import clsx from "clsx"
 import {
-  ArrowRight, ArrowUpRight, Check, ChevronRight, CircleHelp,
-  FileText, GitBranch, MapPin, RefreshCw, ScanLine, Sparkles, TriangleAlert,
+  ArrowRight, ArrowUp, ArrowUpRight, CalendarDays, Check, CircleHelp, FileText,
+  Fingerprint, Layers3, LocateFixed, MapPin, Printer, ScanLine, TriangleAlert,
 } from "lucide-react"
-import { useEffect, useRef, useState, type FormEvent } from "react"
-import { ScenarioMap } from "./components/ScenarioMap"
+import { useEffect, useRef, useState, type FormEvent, type RefObject } from "react"
+import { PlannerMap } from "./components/PlannerMap"
 import { Button, Dialog } from "./components/ui"
-import { isStaticDemo, useAssessment } from "./api"
+import { PlannerRequestError, requestPlanner } from "./plannerApi"
+import "./planner.css"
 
 declare const __GETLAYERS_ATMOSPHERE__: boolean
 
-const formatNumber = new Intl.NumberFormat("ru-RU")
-const formatDate = new Intl.DateTimeFormat("ru-RU", { dateStyle: "long", timeZone: "UTC" })
-const formatDay = new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "long", timeZone: "UTC" })
-const maximumExtraDistance = 400
-const riskLabels: Record<RiskStatus, string> = {
-  fail: "Критический риск",
-  pass: "В пределах порога",
-  "needs-check": "Нужна проверка",
-}
-const caseScenarios: Array<{ key: ScenarioKey; label: string }> = [
-  { key: "baseline", label: "До работ" },
-  { key: "works", label: "С объездом" },
-]
-
-function meters(value: number | null) {
-  return value === null ? "Нет расчёта" : `${formatNumber.format(value)} м`
+const maximumDescriptionLength = 600
+const noEvents: PlannerResult["events"] = []
+const dateFormat = new Intl.DateTimeFormat("ru-RU", { dateStyle: "long", timeZone: "UTC" })
+const factorStatus = {
+  flag: { label: "Риск", icon: TriangleAlert },
+  observed: { label: "По данным", icon: Check },
+  modeled: { label: "Расчёт", icon: Layers3 },
+  "needs-check": { label: "Нужно проверить", icon: CircleHelp },
 }
 
-function distanceDelta(value: number | null) {
-  return value === null ? "Нет расчёта" : `${value > 0 ? "+" : ""}${meters(value)}`
-}
-
-function Status({ value }: { value: RiskStatus }) {
-  const Icon = value === "fail" ? TriangleAlert : value === "pass" ? Check : CircleHelp
-  return <span className={clsx("risk-status", `risk-status--${value}`)}><Icon size={15} aria-hidden />{riskLabels[value]}</span>
+function readableDate(value?: string) {
+  if (!value) return null
+  const parsed = new Date(value)
+  return Number.isFinite(parsed.getTime()) ? dateFormat.format(parsed) : value
 }
 
 function Hero() {
   const [reducedMotion, setReducedMotion] = useState(() => window.matchMedia("(prefers-reduced-motion: reduce)").matches)
   useEffect(() => {
     const query = window.matchMedia("(prefers-reduced-motion: reduce)")
-    const onChange = () => setReducedMotion(query.matches)
-    query.addEventListener("change", onChange)
-    return () => query.removeEventListener("change", onChange)
+    const change = () => setReducedMotion(query.matches)
+    query.addEventListener("change", change)
+    return () => query.removeEventListener("change", change)
   }, [])
 
   return (
     <section className="hero" aria-labelledby="page-title">
       <div className="hero-landscape" aria-hidden>
         {__GETLAYERS_ATMOSPHERE__ && !reducedMotion ? (
-          <iframe
-            className="hero-atmosphere"
-            src={`${import.meta.env.BASE_URL}getlayers/atmosphere.html`}
-            title="Фоновая анимация GetLayers"
-            tabIndex={-1}
-            sandbox="allow-scripts"
-          />
+          <iframe className="hero-atmosphere" src={`${import.meta.env.BASE_URL}getlayers/atmosphere.html`}
+            title="Фоновая анимация GetLayers" tabIndex={-1} sandbox="allow-scripts" />
         ) : null}
         <div className="hero-graticule" />
       </div>
       <div className="site-width hero-inner">
         <div className="hero-copy">
-          <p className="hero-location"><MapPin size={15} aria-hidden />{scenarioCase.location}</p>
-          <h1 id="page-title">Проверьте точку до аренды</h1>
-          <p className="hero-lead">Сравните прямой заезд с объездом и проверьте, выдержит ли точка ваше условие перед арендой.</p>
-        </div>
-        <div className="hero-event">
-          <span>С {formatDay.format(new Date(scenarioCase.source.effectiveDate))}</span>
-          <strong>Ограничение на проспекте Алатау</strong>
+          <h1 id="page-title">Проверьте точку<br /> до аренды</h1>
+          <p className="hero-lead">Опишите бизнес и укажите место. Посмотрим, какие риски района могут иметь значение для вашего формата.</p>
         </div>
       </div>
     </section>
   )
 }
 
-function ScenarioSwitch({ value, onChange }: { value: ScenarioKey; onChange: (scenario: ScenarioKey) => void }) {
+function SourceLink({ source }: { source: PlannerResult["sources"][number] }) {
+  const date = readableDate(source.date)
   return (
-    <div className="scenario-switch" role="group" aria-label="Сценарий дорожного движения">
-      {caseScenarios.map(({ key, label }) => (
-        <button key={key} type="button" aria-pressed={value === key} onClick={() => onChange(key)}>
-          <span className={clsx("route-dot", `route-dot--${key}`)} aria-hidden />
-          {label}
-        </button>
-      ))}
-    </div>
+    <a className="planner-source" href={source.url} target="_blank" rel="noreferrer">
+      <FileText size={17} aria-hidden />
+      <span><strong>{source.title}</strong>{date ? <small>{date}</small> : null}</span>
+      <ArrowUpRight size={16} aria-hidden />
+    </a>
   )
 }
 
-function RiskPanel({ result, onThreshold, onEvidence, mode }: {
-  result: Assessment
-  onThreshold: (value: number) => void
-  onEvidence: () => void
-  mode: ReturnType<typeof useAssessment>["mode"]
+function Report({ result, mode, activeYear, events, heading }: {
+  result: PlannerResult
+  mode: "server" | "offline"
+  activeYear: number | null
+  events: PlannerResult["events"]
+  heading: RefObject<HTMLHeadingElement | null>
 }) {
-  return (
-    <aside className="risk-panel" aria-label="Оценка риска">
-      <div className="risk-heading" aria-live="polite">
-        <Status value={result.status} />
-        <h3>{result.title}</h3>
-        <p>{result.summary}</p>
-      </div>
-      <div className="assessment-origin" role="status" data-mode={mode}>
-        <span className="assessment-origin-dot" aria-hidden />
-        {mode === "server" ? "Рассчитано сервером" : mode === "checking" ? "Сверяем с сервером" : "Локальный офлайн-расчёт"}
-      </div>
-
-      <dl className="distance-grid" aria-label="Расчёт расстояния">
-        <div>
-          <dt>Длина пути</dt>
-          <dd data-testid="route-distance">{meters(result.distanceMeters)}</dd>
-        </div>
-        <div>
-          <dt>К прежнему пути</dt>
-          <dd className={result.status === "fail" ? "metric-alarm" : undefined} data-testid="route-delta">
-            {distanceDelta(result.extraMeters)}
-          </dd>
-        </div>
-      </dl>
-
-      <div className="threshold-control">
-        <div className="threshold-heading">
-          <label htmlFor="extra-distance">Допустимое удлинение</label>
-          <output htmlFor="extra-distance">{meters(result.maxExtraMeters)}</output>
-        </div>
-        <input
-          id="extra-distance"
-          type="range"
-          min={0}
-          max={maximumExtraDistance}
-          step={10}
-          value={result.maxExtraMeters}
-          aria-valuetext={meters(result.maxExtraMeters)}
-          onChange={event => onThreshold(event.currentTarget.valueAsNumber)}
-        />
-        <div className="threshold-scale" aria-hidden><span>0 м</span><span>{maximumExtraDistance} м</span></div>
-      </div>
-
-      <Button className="evidence-button" onClick={onEvidence}>
-        <FileText size={17} aria-hidden /> Расчёт и источник <ArrowUpRight size={17} aria-hidden />
-      </Button>
-    </aside>
-  )
-}
-
-type SourceCheck = "initial" | "checking" | "verified" | "changed" | "unavailable"
-
-const sourceCheckMessages: Record<SourceCheck, string> = {
-  initial: "Сохранённая выдержка доступна офлайн.",
-  checking: "Открываем публикацию через сервер.",
-  verified: "Публикация доступна. Дата и описание участка совпадают.",
-  changed: "Страница доступна. Описание участка или дата требуют ручной сверки.",
-  unavailable: "Живая сверка недоступна. Показана сохранённая выдержка.",
-}
-
-function SourcePanel() {
-  const [status, setStatus] = useState<SourceCheck>("initial")
-  const source = scenarioCase.source
-
-  async function check() {
-    setStatus("checking")
-    try {
-      const response = await fetch("/api/cases/alatau/source-check", { signal: AbortSignal.timeout(6_000) })
-      const payload: { status?: unknown } = response.ok ? await response.json() : {}
-      const result = payload.status
-      setStatus(result === "verified" || result === "changed" ? result : "unavailable")
-    } catch {
-      setStatus("unavailable")
-    }
-  }
+  const criticalCount = result.factors.filter(factor => factor.status === "flag" && factor.critical).length
+  const sources = new Map(result.sources.map(source => [source.id, source]))
 
   return (
-    <section className="source-panel" aria-labelledby="source-panel-title">
-      <div className="source-panel-text">
-        <p className="source-panel-meta"><FileText size={15} aria-hidden /> {source.publisher} · {formatDate.format(new Date(source.publishedAt))}</p>
-        <h2 id="source-panel-title">Событие из документа</h2>
-        <p>{source.fact}</p>
-      </div>
-      <div className="source-panel-controls">
-        <div className="source-actions">
-          <a className="button button--outline" href={source.url} rel="noreferrer" target="_blank">Открыть объявление <ArrowUpRight size={15} aria-hidden /></a>
-          {!isStaticDemo && (
-            <Button variant="ghost" onClick={check} disabled={status === "checking"}>
-              <RefreshCw size={15} aria-hidden /> Сверить публикацию
-            </Button>
-          )}
+    <section className="planner-report" id="planner-report" aria-labelledby="planner-report-title">
+      <div className="planner-report-top">
+        <div>
+          <p className="planner-report-context">{result.businessLabel} · {result.scaleKm} × {result.scaleKm} км</p>
+          <h2 id="planner-report-title" ref={heading} tabIndex={-1}>Разбор точки</h2>
+          <p className="planner-report-mode">
+            {mode === "offline" ? "Расчёт на сохранённых данных" : "Расчёт сервера"}
+            {criticalCount ? ` · Критических рисков: ${criticalCount}` : ""}
+          </p>
         </div>
-        <p className="source-check-status" data-status={status} role="status">{sourceCheckMessages[status]}</p>
+        <div className="planner-report-controls">
+          <a href="#planner-map-title" className="button button--outline"><ArrowUp size={16} aria-hidden /> К карте</a>
+          <Button onClick={() => window.print()}><Printer size={17} aria-hidden /> PDF</Button>
+        </div>
+      </div>
+
+      {result.assistant ? (
+        <div className="planner-model-summary">
+          <Fingerprint size={18} aria-hidden />
+          <div><h3>Пояснение Gemini</h3><p>{result.assistant.summary}</p></div>
+        </div>
+      ) : null}
+
+      <div className="planner-report-columns">
+        <div>
+          <h3 className="planner-report-subhead">Что влияет на точку</h3>
+          <ul className="planner-factors">
+            {result.factors.map(factor => {
+              const status = factorStatus[factor.status]
+              const Icon = status.icon
+              const source = factor.sourceId ? sources.get(factor.sourceId) : undefined
+              return (
+                <li key={factor.id} className={clsx("planner-factor", `planner-factor--${factor.status}`)}>
+                  <div className="planner-factor-icon"><Icon size={17} aria-hidden /></div>
+                  <div className="planner-factor-copy">
+                    <div className="planner-factor-title">
+                      <h4>{factor.label}</h4>
+                      {factor.critical ? <span>Критичное условие</span> : null}
+                    </div>
+                    <p>{factor.detail}</p>
+                    {source ? <a href={source.url} rel="noreferrer" target="_blank">Открыть источник <ArrowUpRight size={13} aria-hidden /></a> : null}
+                  </div>
+                  <div className="planner-factor-value"><strong>{factor.value}</strong><small>{status.label}</small></div>
+                </li>
+              )
+            })}
+          </ul>
+        </div>
+        <aside>
+          <h3 className="planner-report-subhead">События района{activeYear ? ` · ${activeYear}` : ""}</h3>
+          {events.length ? (
+            <ol className="planner-events">
+              {events.map(event => (
+                <li key={event.id}>
+                  <span>{event.year ? `${event.year} · ` : ""}{event.status === "official" ? "Опубликовано" : "План"}</span>
+                  <h4>{event.title}</h4>
+                  <p>{event.detail}</p>
+                  {sources.get(event.sourceId) ? <a href={sources.get(event.sourceId)?.url} rel="noreferrer" target="_blank">Документ <ArrowUpRight size={13} aria-hidden /></a> : null}
+                </li>
+              ))}
+            </ol>
+          ) : <p className="planner-report-empty">Для выбранного периода в наборе данных нет событий.</p>}
+          <h3 className="planner-report-subhead planner-source-heading">Источники</h3>
+          <div className="planner-sources">{result.sources.map(source => <SourceLink key={source.id} source={source} />)}</div>
+        </aside>
       </div>
     </section>
-  )
-}
-
-function Evidence({ result }: { result: Assessment }) {
-  const source = scenarioCase.source
-  return (
-    <div className="evidence-content">
-      <section aria-labelledby="calculation-title">
-        <h3 id="calculation-title">Что посчитано</h3>
-        <p>Пути начинаются и заканчиваются в одних и тех же точках. Порог можно изменить вручную.</p>
-        <dl className="evidence-metrics">
-          <div><dt>До работ</dt><dd>{meters(result.baselineDistanceMeters)}</dd></div>
-          <div><dt>В выбранном сценарии</dt><dd>{meters(result.distanceMeters)}</dd></div>
-          <div><dt>Допустимое удлинение</dt><dd>{meters(result.maxExtraMeters)}</dd></div>
-        </dl>
-      </section>
-      <section aria-labelledby="source-title">
-        <h3 id="source-title">Что подтверждает источник</h3>
-        <p className="source-date">{source.publisher} · {formatDate.format(new Date(source.publishedAt))}</p>
-        <p>{source.fact}</p>
-        <p>{source.scope}</p>
-        <div className="source-actions">
-          <a className="button button--outline" href={source.url} rel="noreferrer" target="_blank">Объявление <ArrowUpRight size={15} aria-hidden /></a>
-          <a className="button button--ghost" href={source.diagramUrl} rel="noreferrer" target="_blank">Схема объезда <ArrowUpRight size={15} aria-hidden /></a>
-        </div>
-      </section>
-      <section aria-labelledby="field-check-title">
-        <h3 id="field-check-title">Что проверить на месте</h3>
-        <ul>{result.criteria.filter(item => item.status === "needs-check").map(item => (
-          <li key={item.id}>{item.summary}</li>
-        ))}</ul>
-      </section>
-    </div>
-  )
-}
-
-interface AssistantResult {
-  status: "live" | "demo"
-  model: string | null
-  criteria: string[]
-  explanation: string
-  evidenceIds: string[]
-  reason: string | null
-}
-
-function Assistant({ result }: { result: Assessment }) {
-  const [businessDescription, setBusinessDescription] = useState("Небольшой магазин, куда покупатели заезжают на машине по дороге домой.")
-  const [kind, setKind] = useState<"criteria" | "review">("criteria")
-  const [pending, setPending] = useState(false)
-  const [answer, setAnswer] = useState<AssistantResult | null>(null)
-  const [availability, setAvailability] = useState<"checking" | "configured" | "gemini" | "local" | "local-unavailable" | "demo" | "offline">("checking")
-  const activeRequest = useRef<AbortController | null>(null)
-
-  useEffect(() => {
-    const request = new AbortController()
-    void (async () => {
-      try {
-        const response = await fetch("/api/health", {
-          signal: AbortSignal.any([request.signal, AbortSignal.timeout(2_000)]),
-        })
-        const data: { assistant?: unknown; provider?: unknown } = response.ok ? await response.json() : {}
-        if (!request.signal.aborted) {
-          setAvailability(data.provider === "local"
-            ? data.assistant === "live" ? "local" : "local-unavailable"
-            : data.provider === "gemini" ? "gemini" : data.assistant === "live" ? "configured" : data.assistant === "demo" ? "demo" : "offline")
-        }
-      } catch {
-        if (!request.signal.aborted) setAvailability("offline")
-      }
-    })()
-    return () => request.abort()
-  }, [])
-
-  useEffect(() => () => activeRequest.current?.abort(), [])
-
-  async function run(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const description = businessDescription.trim()
-    if (description.length < 5 || activeRequest.current) return
-    const request = new AbortController()
-    activeRequest.current = request
-    setPending(true)
-    setAnswer(null)
-    try {
-      const response = await fetch("/api/assistant", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ kind, businessDescription: description, scenario: result.scenario, maxExtraMeters: result.maxExtraMeters }),
-        signal: AbortSignal.any([request.signal, AbortSignal.timeout(availability === "local" || availability === "checking" ? 115_000 : 45_000)]),
-      })
-      if (!response.ok) throw new Error("Assistant unavailable")
-      setAnswer(await response.json() as AssistantResult)
-    } catch {
-      if (!request.signal.aborted) setAnswer({
-        status: "demo",
-        model: null,
-        criteria: result.criteria.map(item => item.label),
-        explanation: result.summary,
-        evidenceIds: [scenarioCase.source.id],
-        reason: "Сервер помощника недоступен. Показаны критерии текущего примера.",
-      })
-    } finally {
-      activeRequest.current = null
-      if (!request.signal.aborted) setPending(false)
-    }
-  }
-
-  return (
-    <div className="assistant">
-      <p className="answer-note" role="status">
-        {availability === "checking" ? "Проверяем подключение помощника." :
-          availability === "configured" ? "Ключ OpenAI настроен. Модель вызывается по кнопке." :
-          availability === "gemini" ? "Описание будет отправлено в Gemini по кнопке. Адрес и контактные данные не нужны." :
-          availability === "local" ? "Qwen работает на этом компьютере. Описание бизнеса обрабатывается локально." :
-          availability === "local-unavailable" ? "Локальная модель ещё запускается или недоступна. Доступен расчёт кейса." :
-          availability === "demo" ? "Ключ OpenAI отсутствует. Доступны критерии из локального кейса." :
-          "Помощник работает с локальным кейсом. Сервер недоступен."}
-      </p>
-      <form onSubmit={run}>
-        <label htmlFor="business-description">Как работает ваш бизнес</label>
-        <textarea id="business-description" rows={3} minLength={5} maxLength={600}
-          required value={businessDescription} onChange={event => setBusinessDescription(event.currentTarget.value)} />
-        <fieldset className="assistant-mode">
-          <legend className="sr-only">Что поручить помощнику</legend>
-          <label><input type="radio" name="assistant-mode" checked={kind === "criteria"} onChange={() => setKind("criteria")} /> Предложить критерии</label>
-          <label><input type="radio" name="assistant-mode" checked={kind === "review"} onChange={() => setKind("review")} /> Проверить вывод</label>
-        </fieldset>
-        <Button type="submit" variant="solid" disabled={pending || businessDescription.trim().length < 5}>
-          <Sparkles size={16} aria-hidden />{pending ? "Готовим ответ…" : "Получить разбор"}
-        </Button>
-      </form>
-      <div aria-live="polite" aria-busy={pending}>
-        {answer ? (
-          <section className="assistant-output" aria-label="Ответ помощника">
-            <h3>{answer.status === "live" ? answer.model || "Ответ модели" : "Локальный разбор"}</h3>
-            {answer.reason ? <p className="answer-note">{answer.reason}</p> : null}
-            <p>{answer.explanation}</p>
-            {answer.criteria.length ? <ul>{answer.criteria.map((criterion, index) => <li key={index}>{criterion}</li>)}</ul> : null}
-            {answer.evidenceIds.includes(scenarioCase.source.id) ? (
-              <a href={scenarioCase.source.url} rel="noreferrer" target="_blank">
-                Объявление акимата <ArrowUpRight size={14} aria-hidden />
-              </a>
-            ) : null}
-          </section>
-        ) : null}
-      </div>
-    </div>
   )
 }
 
 export function App() {
-  const [scenario, setScenario] = useState<ScenarioKey>("works")
-  const [maxExtraMeters, setMaxExtraMeters] = useState(scenarioCase.defaultMaxExtraMeters)
-  const [modal, setModal] = useState<"evidence" | "method" | "assistant" | null>(null)
-  const previousFocus = useRef<HTMLElement | null>(null)
-  const { result, mode } = useAssessment(scenario, maxExtraMeters)
+  const [description, setDescription] = useState("")
+  const [zoneId, setZoneId] = useState<PlannerZoneId | "">("")
+  const [point, setPoint] = useState<Position | null>(null)
+  const [scaleKm, setScaleKm] = useState<PlannerScale | null>(null)
+  const [businessTypeId, setBusinessTypeId] = useState<PlannerBusinessId | "">("")
+  const [latitudeText, setLatitudeText] = useState("")
+  const [longitudeText, setLongitudeText] = useState("")
+  const [year, setYear] = useState<number | null>(null)
+  const [reply, setReply] = useState<{ result: PlannerResult; mode: "server" | "offline" } | null>(null)
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState("")
+  const [pointError, setPointError] = useState("")
+  const [methodOpen, setMethodOpen] = useState(false)
+  const businessSelect = useRef<HTMLSelectElement>(null)
+  const descriptionField = useRef<HTMLTextAreaElement>(null)
+  const reportHeading = useRef<HTMLHeadingElement>(null)
+  const methodButton = useRef<HTMLButtonElement>(null)
+  const request = useRef<AbortController | null>(null)
+  const zone = plannerZones.find(item => item.id === zoneId) ?? null
+  const activeEvents = reply?.result.events.filter(event => !year || event.year === year) ?? noEvents
+  const years = [...new Set([...(zone?.years ?? []), ...(reply?.result.events.flatMap(event => event.year ? [event.year] : []) ?? [])])].sort((first, second) => first - second)
 
-  function openModal(value: "evidence" | "method" | "assistant") {
-    previousFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    setModal(value)
+  useEffect(() => () => request.current?.abort(), [])
+
+  function clearAnalysis() {
+    request.current?.abort()
+    request.current = null
+    setReply(null)
+    setError("")
+    setPending(false)
+    setYear(null)
   }
 
-  function handleDialog(open: boolean) {
-    if (!open) {
-      setModal(null)
-      window.requestAnimationFrame(() => previousFocus.current?.focus())
+  function selectZone(value: string) {
+    const selected = plannerZones.find(item => item.id === value)
+    clearAnalysis()
+    setZoneId(selected?.id ?? "")
+    setPoint(null)
+    setScaleKm(null)
+    setLatitudeText("")
+    setLongitudeText("")
+    setPointError("")
+  }
+
+  function placePoint(position: Position) {
+    const selected: Position = [Number(position[0].toFixed(6)), Number(position[1].toFixed(6))]
+    if (!zone || !isPlannerPoint(zone.id, selected)) {
+      setPointError("Выберите точку внутри зоны анализа.")
+      return
+    }
+    clearAnalysis()
+    setPoint(selected)
+    setLongitudeText(selected[0].toFixed(6))
+    setLatitudeText(selected[1].toFixed(6))
+    setPointError("")
+  }
+
+  function readCoordinates() {
+    const longitude = Number(longitudeText.replace(",", "."))
+    const latitude = Number(latitudeText.replace(",", "."))
+    if (!longitudeText.trim() || !latitudeText.trim() || !Number.isFinite(longitude) || !Number.isFinite(latitude)) {
+      setPointError("Введите широту и долготу в десятичных градусах.")
+      return
+    }
+    placePoint([longitude, latitude])
+  }
+
+  async function analyze(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!zone || !point || !scaleKm || !description.trim() || request.current) return
+    const active = new AbortController()
+    request.current = active
+    setError("")
+    setReply(null)
+    setPending(true)
+    try {
+      const response = await requestPlanner({
+        description: description.trim(),
+        zoneId: zone.id,
+        point,
+        scaleKm,
+        ...(businessTypeId ? { businessTypeId } : {}),
+      }, active.signal)
+      if (!active.signal.aborted) {
+        setReply(response)
+        setYear(null)
+        window.requestAnimationFrame(() => reportHeading.current?.focus())
+      }
+    } catch (issue) {
+      if (!active.signal.aborted) {
+        setError(issue instanceof Error ? issue.message : "Анализ не завершился. Попробуйте снова.")
+        if (issue instanceof PlannerRequestError && issue.code === "choose-business-type") businessSelect.current?.focus()
+        if (issue instanceof PlannerRequestError && issue.code === "clarify-business") descriptionField.current?.focus()
+      }
+    } finally {
+      if (request.current === active) {
+        request.current = null
+        setPending(false)
+      }
     }
   }
 
+  const canAnalyze = !!point && !!zone && !!scaleKm && !!description.trim()
   return (
     <>
       <header className="page-header">
@@ -367,79 +263,120 @@ export function App() {
             <span className="brand-mark"><ScanLine size={21} strokeWidth={1.7} aria-hidden /></span>
             Скептик места
           </a>
-          <Button variant="ghost" className="method-button" onClick={() => openModal("method")}>Методика <ArrowUpRight size={15} aria-hidden /></Button>
+          <Button ref={methodButton} variant="ghost" className="method-button" onClick={() => setMethodOpen(true)}>Методика <ArrowUpRight size={15} aria-hidden /></Button>
         </div>
       </header>
-
       <main>
         <Hero />
-        <div className="site-width workspace">
-          <section id="scenario" className="workbench" aria-labelledby="scenario-title">
+        <div className="site-width planner-workspace">
+          <section className="workbench planner-workbench" aria-labelledby="planner-map-title">
             <div className="scenario-main">
-              <div className="map-toolbar">
+              <div className="map-toolbar planner-map-toolbar">
                 <div>
-                  <p className="map-context"><GitBranch size={14} aria-hidden /> Демонстрационный кейс</p>
-                  <h2 id="scenario-title">{scenarioCase.title}</h2>
+                  <h2 id="planner-map-title">Карта района</h2>
+                  {zone ? <p>{zone.city} · {zone.name}</p> : null}
                 </div>
-                <ScenarioSwitch value={scenario} onChange={setScenario} />
+                <div className="planner-location">
+                  <label htmlFor="planner-zone">Зона анализа</label>
+                  <select id="planner-zone" value={zoneId} onChange={event => selectZone(event.currentTarget.value)}>
+                    <option value="">Выберите зону</option>
+                    {plannerZones.map(zone => <option key={zone.id} value={zone.id}>{zone.city} · {zone.name}</option>)}
+                  </select>
+                </div>
               </div>
-              <ScenarioMap scenario={scenario} route={result.route} onEvidence={() => openModal("evidence")} />
-              <div className="map-legend" aria-label="Условные обозначения карты">
-                <span><i className="legend-line legend-line--baseline" aria-hidden /> Прежний путь</span>
-                {scenario === "works" ? (
-                  <>
-                    <span><i className="legend-line legend-line--detour" aria-hidden /> Объезд</span>
-                    <span><i className="legend-line legend-line--closure" aria-hidden /> Участок работ</span>
-                  </>
-                ) : null}
+              <PlannerMap zone={zone} point={point} scaleKm={scaleKm} events={activeEvents} onPointChange={placePoint} />
+              {reply && years.length ? (
+                <div className="planner-time-layer">
+                  <div className="planner-year">
+                    <label htmlFor="planner-event-year"><CalendarDays size={15} aria-hidden /> Год события</label>
+                    <select id="planner-event-year" value={year ?? ""} onChange={event => setYear(event.currentTarget.value ? Number(event.currentTarget.value) : null)}>
+                      <option value="">Все годы</option>
+                      {years.map(value => <option key={value} value={value}>{value}</option>)}
+                    </select>
+                  </div>
+                  <a href="#planner-report">К отчёту <ArrowRight size={14} aria-hidden /></a>
+                </div>
+              ) : null}
+              {zone ? (
+                <div className="planner-coordinates">
+                  <details>
+                    <summary><LocateFixed size={15} aria-hidden /> Ввести координаты</summary>
+                    <div className="planner-coordinate-fields">
+                      <label>Широта<input type="text" inputMode="decimal" placeholder="Широта" value={latitudeText}
+                        onChange={event => setLatitudeText(event.currentTarget.value)} /></label>
+                      <label>Долгота<input type="text" inputMode="decimal" placeholder="Долгота" value={longitudeText}
+                        onChange={event => setLongitudeText(event.currentTarget.value)} /></label>
+                      <Button variant="outline" onClick={readCoordinates}>Поставить точку</Button>
+                    </div>
+                  </details>
+                  {pointError ? <p className="planner-error" role="alert">{pointError}</p> : null}
+                  {point ? <p className="planner-point-live" role="status"><MapPin size={15} aria-hidden /> {point[1].toFixed(5)}, {point[0].toFixed(5)}</p> : null}
+                </div>
+              ) : null}
+            </div>
+
+            <form className="planner-form" onSubmit={analyze} aria-label="Ввод для анализа">
+              <h2>О вашем бизнесе</h2>
+              <div className="planner-description">
+                <label htmlFor="business-description">Описание бизнеса</label>
+                <textarea id="business-description" ref={descriptionField} required maxLength={maximumDescriptionLength}
+                  placeholder="Опишите формат, покупателей и важные условия" value={description} onChange={event => {
+                    clearAnalysis()
+                    setDescription(event.currentTarget.value)
+                  }} />
+                <span>{description.length} / {maximumDescriptionLength}</span>
               </div>
-            </div>
-            <RiskPanel result={result} mode={mode} onThreshold={setMaxExtraMeters} onEvidence={() => openModal("evidence")} />
-          </section>
-
-          <SourcePanel />
-
-          <section className="after-scene" aria-labelledby="check-heading">
-            <div>
-              <h2 id="check-heading">Что проверить перед арендой</h2>
-              <p>Уточните, можно ли повернуть к входу и остановиться рядом. Если заезд важен в определённые часы, проверьте поток на месте.</p>
-            </div>
-            {!isStaticDemo && (
-              <Button className="assistant-trigger" onClick={() => openModal("assistant")}>
-                <Sparkles size={17} aria-hidden /> Настроить под бизнес <ArrowRight size={16} aria-hidden />
+              <div className="planner-business-select">
+                <label htmlFor="planner-business-type">Тип бизнеса</label>
+                <select id="planner-business-type" ref={businessSelect} value={businessTypeId} onChange={event => {
+                  clearAnalysis()
+                  setBusinessTypeId(plannerBusinessTypes.find(type => type.id === event.currentTarget.value)?.id ?? "")
+                }}>
+                  <option value="">Выберите или оставьте для определения</option>
+                  {plannerBusinessTypes.map(type => <option key={type.id} value={type.id}>{type.label}</option>)}
+                </select>
+              </div>
+              {point ? (
+                <fieldset className="planner-scale">
+                  <legend>Размер зоны анализа</legend>
+                  <div>
+                    {plannerScales.map(scale => (
+                      <label key={scale}>
+                        <input type="radio" name="zone-scale" value={scale} checked={scaleKm === scale} onChange={() => {
+                          clearAnalysis()
+                          setScaleKm(scale)
+                        }} /><span>{scale} × {scale} км</span>
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+              ) : null}
+              <Button variant="solid" type="submit" className="planner-submit" disabled={!canAnalyze || pending}>
+                {pending ? "Анализируем…" : "Проверить точку"} <ArrowRight size={17} aria-hidden />
               </Button>
-            )}
+              {error ? <p className="planner-error" role="alert">{error}</p> : null}
+              {pending ? <p className="planner-form-hint" role="status">Сверяем параметры с данными района.</p> : null}
+              {!pending && !error && !canAnalyze ? (
+                <p className="planner-form-hint">Для расчёта нужны описание, зона, точка на карте и масштаб.</p>
+              ) : null}
+            </form>
           </section>
-
-          <footer className="page-footer">
-            <span>Условный магазин. Маршруты и порог заданы для демонстрации.</span>
-            <button type="button" onClick={() => openModal("evidence")}>Источники <ChevronRight size={15} aria-hidden /></button>
-          </footer>
+          {reply ? <Report result={reply.result} mode={reply.mode}
+            activeYear={year} events={activeEvents} heading={reportHeading} /> : null}
         </div>
       </main>
-
-      <Dialog open={modal === "evidence"} onOpenChange={handleDialog} title="Расчёт и источник"
-        description="Условия сценария, документ и проверки на месте">
-        <Evidence result={result} />
-      </Dialog>
-      <Dialog open={modal === "method"} onOpenChange={handleDialog} title="Как мы проверяем точку"
-        description="Пример на ограничении движения в Алматы">
+      <Dialog open={methodOpen} onOpenChange={open => {
+        setMethodOpen(open)
+        if (!open) window.requestAnimationFrame(() => methodButton.current?.focus())
+      }} title="Как работает разбор" description="Проверка одной точки для указанного бизнеса.">
         <div className="method-content">
           <ol>
-            <li><strong>Условие владельца.</strong> Сколько лишних метров на заезде допустимо для его бизнеса.</li>
-            <li><strong>Событие из документа.</strong> Акимат изменил схему движения на время строительства станции.</li>
-            <li><strong>Сопоставление.</strong> Код сравнивает длину двух маршрутов и показывает риск, если порог превышен.</li>
+            <li>Опишите бизнес и задайте точку на карте, чтобы определить область расчёта.</li>
+            <li>Сервис сопоставит ваши условия с доступными данными и отдельно отметит, где требуется проверка на месте.</li>
+            <li>Опубликованные события района можно отфильтровать по году и открыть их источники.</li>
           </ol>
-          <h3>Допущения кейса</h3>
-          <ul>{scenarioCase.assumptions.map(assumption => <li key={assumption}>{assumption}</li>)}</ul>
         </div>
       </Dialog>
-      {!isStaticDemo && (
-        <Dialog open={modal === "assistant"} onOpenChange={handleDialog} title="Настроить под бизнес"
-          description="Помощник предлагает вопросы для оценки точки. Расчёт расстояния остаётся привязан к выбранному сценарию.">
-          <Assistant result={result} />
-        </Dialog>
-      )}
     </>
   )
 }

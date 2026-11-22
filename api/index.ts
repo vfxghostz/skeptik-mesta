@@ -1,9 +1,11 @@
 import { assessScenario, scenarioCase } from '../packages/core/src/index.js';
-import { createAssistant, createGeminiAssistant } from '../apps/api/src/assistant.js';
+import { createScenarioAssistant } from '../apps/api/src/assistant.js';
+import { createPlannerAnalysis } from '../apps/api/src/planner.js';
 import { assessmentInput, assistantInput, checkOfficialSource, inputErrors } from '../apps/api/src/scenario.js';
 
-const geminiKey = process.env.GEMINI_API_KEY?.trim();
-const assistant = geminiKey ? createGeminiAssistant(geminiKey) : createAssistant();
+const geminiKey = process.env.GEMINI_API_KEY?.trim() || undefined;
+const assistant = createScenarioAssistant(geminiKey);
+const analyzePlanner = createPlannerAnalysis({ geminiKey });
 
 function json(body: unknown, status = 200): Response {
   return Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
@@ -15,6 +17,7 @@ const routes = new Map<string, 'GET' | 'POST'>([
   ['/api/cases/alatau/source-check', 'GET'],
   ['/api/assess', 'POST'],
   ['/api/assistant', 'POST'],
+  ['/api/planner/analyze', 'POST'],
 ]);
 
 export default {
@@ -51,6 +54,10 @@ export default {
     if (route === '/api/assess') {
       const input = assessmentInput.safeParse(body);
       return input.success ? json(assessScenario(input.data)) : json({ error: inputErrors.assessment }, 400);
+    }
+    if (route === '/api/planner/analyze') {
+      const result = await analyzePlanner(body);
+      return json(result.body, result.status);
     }
     const input = assistantInput.safeParse(body);
     return input.success ? json(await assistant(input.data)) : json({ error: inputErrors.assistant }, 400);

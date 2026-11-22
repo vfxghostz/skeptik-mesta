@@ -4,7 +4,7 @@ import type { LineString, Position, RouteEdge } from './types.js';
 const earthRadiusMeters = 6_371_008.8;
 const radians = Math.PI / 180;
 
-function segmentMeters([longitudeA, latitudeA]: Position, [longitudeB, latitudeB]: Position): number {
+export function segmentMeters([longitudeA, latitudeA]: Position, [longitudeB, latitudeB]: Position): number {
   const latitudeDifference = (latitudeB - latitudeA) * radians;
   const longitudeDifference = (longitudeB - longitudeA) * radians;
   const a = Math.sin(latitudeDifference / 2) ** 2
