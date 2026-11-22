@@ -1,6 +1,7 @@
 import { plannerFactorCatalog } from './planner-catalog.js';
 import { getPlannerMap, plannerEvidence } from './planner-data.js';
 import { isPlannerPoint, plannerBusinessTypes, plannerScales, type PlannerBusinessId, type PlannerFactor, type PlannerInput, type PlannerResult } from './planner-config.js';
+import { buildPlannerVisual } from './planner-visual.js';
 import { segmentMeters } from './routing.js';
 import type { LineString, Position } from './types.js';
 
@@ -121,7 +122,8 @@ export async function analyzePlanner(input: PlannerInput): Promise<PlannerResult
       sourceId: closure.sourceId,
     };
   }
-  const plan = evidence.events.find(event => event.status === 'plan');
+  const preferred = { batys: 'aktobe-saya', expo: 'astana-lrt-plan', alatau: 'almaty-metro' };
+  const plan = evidence.events.find(event => event.id === preferred[zoneId]) ?? evidence.events.find(event => event.status === 'plan');
   if (plan) {
     values.E02 = { status: 'observed', value: plan.title, detail: plan.detail, sourceId: plan.sourceId };
   }
@@ -147,6 +149,11 @@ export async function analyzePlanner(input: PlannerInput): Promise<PlannerResult
     ...input,
     businessLabel: plannerBusinessTypes[businessIndex].label,
     factors: selected,
+    factorContext: plannerFactorCatalog.map(([id, label, grades]) => ({
+      id, label, criticality: grades[businessIndex], value: values[id]?.value,
+      detail: values[id]?.detail, sourceId: values[id]?.sourceId,
+    })),
+    ...buildPlannerVisual(input, map, evidence.events, competitors[businessTypeId]),
     sources: [
       { id: mapSourceId, title: 'Снимок OpenStreetMap · OpenFreeMap / OpenMapTiles', url: map.sourceUrl, date: map.asOf },
       ...evidence.sources,

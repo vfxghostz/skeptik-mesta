@@ -4,19 +4,20 @@ import {
 } from "@skeptik/core"
 import clsx from "clsx"
 import {
-  ArrowRight, ArrowUp, ArrowUpRight, CalendarDays, Check, CircleHelp, FileText,
+  ArrowRight, ArrowUp, ArrowUpRight, Check, CircleHelp, FileText,
   Fingerprint, Layers3, LocateFixed, MapPin, Printer, ScanLine, TriangleAlert,
 } from "lucide-react"
 import { useEffect, useRef, useState, type FormEvent, type RefObject } from "react"
+import { LayerScene } from "./components/LayerScene"
 import { PlannerMap } from "./components/PlannerMap"
 import { Button, Dialog } from "./components/ui"
 import { PlannerRequestError, requestPlanner } from "./plannerApi"
 import "./planner.css"
+import "./scene.css"
 
 declare const __GETLAYERS_ATMOSPHERE__: boolean
 
 const maximumDescriptionLength = 600
-const noEvents: PlannerResult["events"] = []
 const dateFormat = new Intl.DateTimeFormat("ru-RU", { dateStyle: "long", timeZone: "UTC" })
 const factorStatus = {
   flag: { label: "Риск", icon: TriangleAlert },
@@ -92,7 +93,7 @@ function Report({ result, mode, activeYear, events, heading }: {
           </p>
         </div>
         <div className="planner-report-controls">
-          <a href="#planner-map-title" className="button button--outline"><ArrowUp size={16} aria-hidden /> К карте</a>
+          <a href="#scene-title" className="button button--outline"><ArrowUp size={16} aria-hidden /> К карте</a>
           <Button onClick={() => window.print()}><Printer size={17} aria-hidden /> PDF</Button>
         </div>
       </div>
@@ -159,8 +160,8 @@ export function App() {
   const [businessTypeId, setBusinessTypeId] = useState<PlannerBusinessId | "">("")
   const [latitudeText, setLatitudeText] = useState("")
   const [longitudeText, setLongitudeText] = useState("")
-  const [year, setYear] = useState<number | null>(null)
   const [reply, setReply] = useState<{ result: PlannerResult; mode: "server" | "offline" } | null>(null)
+  const [reportOpen, setReportOpen] = useState(false)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState("")
   const [pointError, setPointError] = useState("")
@@ -171,8 +172,6 @@ export function App() {
   const methodButton = useRef<HTMLButtonElement>(null)
   const request = useRef<AbortController | null>(null)
   const zone = plannerZones.find(item => item.id === zoneId) ?? null
-  const activeEvents = reply?.result.events.filter(event => !year || event.year === year) ?? noEvents
-  const years = [...new Set([...(zone?.years ?? []), ...(reply?.result.events.flatMap(event => event.year ? [event.year] : []) ?? [])])].sort((first, second) => first - second)
 
   useEffect(() => () => request.current?.abort(), [])
 
@@ -182,7 +181,7 @@ export function App() {
     setReply(null)
     setError("")
     setPending(false)
-    setYear(null)
+    setReportOpen(false)
   }
 
   function selectZone(value: string) {
@@ -237,8 +236,8 @@ export function App() {
       }, active.signal)
       if (!active.signal.aborted) {
         setReply(response)
-        setYear(null)
-        window.requestAnimationFrame(() => reportHeading.current?.focus())
+        setReportOpen(false)
+        window.requestAnimationFrame(() => document.getElementById("scene-title")?.focus())
       }
     } catch (issue) {
       if (!active.signal.aborted) {
@@ -259,7 +258,7 @@ export function App() {
     <>
       <header className="page-header">
         <div className="site-width header-inner">
-          <a className="brand" href="#page-title">
+          <a className="brand" href={reply ? "#scene-title" : "#page-title"}>
             <span className="brand-mark"><ScanLine size={21} strokeWidth={1.7} aria-hidden /></span>
             Скептик места
           </a>
@@ -267,8 +266,20 @@ export function App() {
         </div>
       </header>
       <main>
-        <Hero />
-        <div className="site-width planner-workspace">
+        {reply && zone ? (
+          <div className="site-width planner-workspace planner-workspace--scene">
+            <LayerScene result={reply.result} zone={zone} onEdit={clearAnalysis}
+              reportOpen={reportOpen} onReport={() => {
+                setReportOpen(open => !open)
+                if (!reportOpen) window.requestAnimationFrame(() => reportHeading.current?.focus())
+              }} mode={reply.mode} />
+            {reportOpen ? <Report result={reply.result} mode={reply.mode} activeYear={null}
+              events={reply.result.events} heading={reportHeading} /> : null}
+          </div>
+        ) : (
+          <>
+            <Hero />
+            <div className="site-width planner-workspace">
           <section className="workbench planner-workbench" aria-labelledby="planner-map-title">
             <div className="scenario-main">
               <div className="map-toolbar planner-map-toolbar">
@@ -284,19 +295,7 @@ export function App() {
                   </select>
                 </div>
               </div>
-              <PlannerMap zone={zone} point={point} scaleKm={scaleKm} events={activeEvents} onPointChange={placePoint} />
-              {reply && years.length ? (
-                <div className="planner-time-layer">
-                  <div className="planner-year">
-                    <label htmlFor="planner-event-year"><CalendarDays size={15} aria-hidden /> Год события</label>
-                    <select id="planner-event-year" value={year ?? ""} onChange={event => setYear(event.currentTarget.value ? Number(event.currentTarget.value) : null)}>
-                      <option value="">Все годы</option>
-                      {years.map(value => <option key={value} value={value}>{value}</option>)}
-                    </select>
-                  </div>
-                  <a href="#planner-report">К отчёту <ArrowRight size={14} aria-hidden /></a>
-                </div>
-              ) : null}
+              <PlannerMap zone={zone} point={point} scaleKm={scaleKm} onPointChange={placePoint} />
               {zone ? (
                 <div className="planner-coordinates">
                   <details>
@@ -355,15 +354,15 @@ export function App() {
                 {pending ? "Анализируем…" : "Проверить точку"} <ArrowRight size={17} aria-hidden />
               </Button>
               {error ? <p className="planner-error" role="alert">{error}</p> : null}
-              {pending ? <p className="planner-form-hint" role="status">Сверяем параметры с данными района.</p> : null}
+              {pending ? <p className="planner-form-hint" role="status">Сопоставляем описание бизнеса с картой района и планами застройки.</p> : null}
               {!pending && !error && !canAnalyze ? (
                 <p className="planner-form-hint">Для расчёта нужны описание, зона, точка на карте и масштаб.</p>
               ) : null}
             </form>
           </section>
-          {reply ? <Report result={reply.result} mode={reply.mode}
-            activeYear={year} events={activeEvents} heading={reportHeading} /> : null}
-        </div>
+            </div>
+          </>
+        )}
       </main>
       <Dialog open={methodOpen} onOpenChange={open => {
         setMethodOpen(open)

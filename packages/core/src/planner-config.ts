@@ -74,12 +74,61 @@ export interface PlannerEvent {
   geometry?: LineString | PlannerPoint | Polygon;
 }
 
+export interface PlannerLayerFeature {
+  label: string;
+  detail?: string;
+  sourceId?: string;
+  year?: number;
+  endYear?: number;
+  style?: 'baseline' | 'detour' | 'closed';
+}
+
+export interface PlannerLayer {
+  id: string;
+  label: string;
+  detail: string;
+  color: string;
+  status: 'fact' | 'model' | 'plan' | 'needs-check';
+  sourceId?: string;
+  factorId?: string;
+  features: FeatureCollection<LineString | Polygon | PlannerPoint, PlannerLayerFeature>;
+}
+
+export interface PlannerForecast {
+  id: string;
+  label: string;
+  unit: string;
+  detail: string;
+  layerId: string;
+  points: { year: number; value: number | null }[];
+}
+
+export interface PlannerFactorContext {
+  id: string;
+  label: string;
+  criticality: string;
+  value?: string;
+  detail?: string;
+  sourceId?: string;
+}
+
 export interface PlannerResult extends PlannerInput {
   businessLabel: string;
   factors: PlannerFactor[];
   sources: PlannerSource[];
   events: PlannerEvent[];
-  assistant?: { provider: 'gemini'; summary: string };
+  layers: PlannerLayer[];
+  forecasts: PlannerForecast[];
+  factorContext: PlannerFactorContext[];
+  assistant?: {
+    provider: 'gemini';
+    summary: string;
+    title?: string;
+    focusFactorId?: string;
+    layerIds?: string[];
+    forecastId?: string;
+    weights?: number[];
+  };
 }
 
 export function isPlannerPoint(zoneId: PlannerZoneId, [longitude, latitude]: Position): boolean {

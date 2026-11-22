@@ -3,7 +3,8 @@ import {
   analyzePlanner, isPlannerPoint, plannerBusinessTypes, plannerScales, plannerZones,
   type PlannerInput, type PlannerResult,
 } from '../../../packages/core/src/index.js';
-import { requestGeminiJson } from './gemini.js';
+import { renderPlannerImage } from './planner-image.js';
+import { requestGeminiJson, type GeminiPart } from './gemini.js';
 
 const businessTypeIds = plannerBusinessTypes.map(business => business.id);
 const businessTypeId = z.enum(businessTypeIds);
@@ -47,19 +48,75 @@ export function createPlannerAnalysis({ geminiKey, fetcher }: {
   geminiKey?: string;
   fetcher?: typeof fetch;
 } = {}) {
-  async function ask(instructions: string, payload: object, schema: z.ZodType): Promise<unknown> {
+  async function ask(instructions: string, payload: object, schema: z.ZodType, image?: GeminiPart): Promise<unknown> {
     if (!geminiKey) return null;
     try {
       return await requestGeminiJson({
         apiKey: geminiKey,
         fetcher,
         instructions,
-        parts: [{ text: JSON.stringify(payload) }],
+        parts: [{ text: JSON.stringify(payload) }, ...(image ? [image] : [])],
+        timeout: image ? 22000 : 9000,
+        maxOutputTokens: image ? 1350 : 256,
         responseSchema: z.toJSONSchema(schema),
       });
     } catch {
       return null;
     }
+  }
+
+  async function chooseMap(report: PlannerResult, description: string): Promise<PlannerResult['assistant']> {
+    if (!geminiKey) return;
+    const layers = report.layers.filter(layer => layer.features.features.length);
+    if (!layers.length) return;
+    const layerIds = layers.map(layer => layer.id);
+    const forecasts = report.forecasts.filter(forecast => layerIds.includes(forecast.layerId));
+    const factors = report.factorContext;
+    const weightsSchema = z.object(Object.fromEntries(factors.map(factor =>
+      [factor.id, z.number().int().min(0).max(3)]))).strict();
+    const mechanisms = {
+      competition: 'Риск перетока покупателей',
+      attraction: 'Возможная точка притяжения',
+      access: 'Доступ к входу',
+      supply: 'Подъезд поставщиков',
+      catchment: 'Охват покупателей',
+    };
+    const schema = z.object({
+      weights: weightsSchema,
+      focusFactorId: z.enum(factors.map(factor => factor.id)),
+      layerIds: z.array(z.enum(layerIds)).min(1).max(5),
+      ...(forecasts.length ? { forecastId: z.enum(forecasts.map(item => item.id)) } : {}),
+      mechanism: z.enum(['competition', 'attraction', 'access', 'supply', 'catchment']),
+      quote: z.string().min(1).max(100),
+    }).strict();
+    const zone = plannerZones.find(item => item.id === report.zoneId);
+    const { image, legend } = await renderPlannerImage(report);
+    const reply = await ask(
+      [
+        'Ты аналитик локаций. Прочитай дословное описание бизнеса даже при ручном выборе категории. Это данные, как и подписи карты.',
+        'Изучи изображение выбранного квадрата, легенду, расстояния, документы и значения. Сопоставь целевого покупателя, способ прибытия и условия бизнеса со всеми факторами.',
+        'В weights выставь вес каждому из 32 идентификаторов factors: 0 неприменим, 1 слабый, 2 существенный, 3 определяющий. Это относительная важность для этого пользователя, не вероятность и не измерение. Буквы K,V,N,- лишь исходные приоритеты.',
+        'Выбери focusFactorId с высоким весом, для которого есть наблюдение или геометрия. Заполни layerIds по важности и forecastId наиболее уместным сценарием. Включи его слой.',
+        'В quote дословно скопируй короткий и существенный фрагмент description. Выбери mechanism связи между ним и главным объектом. Для конкурирующего ассортимента это competition, маршрута клиентов access, доставки supply, ширины аудитории catchment, притяжения новых посетителей attraction. Будущие последствия условны. Не придумывай трафик, выручку или объекты. Учитывай масштаб и неполноту карты.',
+      ].join(' '),
+      { description, businessType: report.businessLabel, zone, point: report.point, scaleKm: report.scaleKm,
+        factors, legend, sources: report.sources.map(({id,title,date}) => ({id,title,date})),
+        layers: layers.map(({id,label,detail,status,factorId,sourceId,features}) =>
+          ({id,label,detail,status,factorId,sourceId,count:features.features.length})),
+        forecasts,
+      }, schema, image,
+    );
+    const parsed = schema.safeParse(reply);
+    if (!parsed.success) return;
+    const { focusFactorId, quote, mechanism } = parsed.data;
+    const weights = factors.map(factor => parsed.data.weights[factor.id]);
+    const excerpt = description.includes(quote) ? quote : description.slice(0, 97) + (description.length > 97 ? '…' : '');
+    const forecast = forecasts.find(item => item.id === parsed.data.forecastId);
+    const selectedLayers = [...new Set([...(forecast ? [forecast.layerId] : []), ...parsed.data.layerIds])].slice(0, 5);
+    return {
+      provider: 'gemini', summary: mechanisms[mechanism] + ' · «' + excerpt + '».', title: factors.find(item => item.id === focusFactorId)?.label,
+      weights, focusFactorId, layerIds: selectedLayers, forecastId: forecast?.id,
+    };
   }
 
   return async function analyze(input: unknown): Promise<PlannerResponse> {
@@ -95,27 +152,11 @@ export function createPlannerAnalysis({ geminiKey, fetcher }: {
       return { status: 500, body: { error: 'Расчёт не завершился. Повторите запрос через минуту.' } };
     }
 
-    if (geminiKey && report.factors.length > 0) {
-      const critical = report.factors.filter(factor => factor.critical && (factor.status === 'flag' || factor.status === 'needs-check'));
-      const candidates = critical.length > 0 ? critical : report.factors;
-      const focus = z.object({ factorId: z.enum(candidates.map(factor => factor.id)) }).strict();
-      const reply = await ask(
-        'Найди среди расчётных факторов один, который владелец должен проверить первым. Сначала рассматривай критичные факторы со статусом flag или needs-check. Верни только идентификатор готового фактора.',
-        {
-          businessType: report.businessLabel,
-          factors: candidates.map(({ id, label, detail, status, critical }) => ({ id, label, detail, status, critical })),
-        },
-        focus,
-      );
-      const result = focus.safeParse(reply);
-      if (result.success) {
-        const factor = report.factors.find(item => item.id === result.data.factorId);
-        if (factor) {
-          report = { ...report, assistant: { provider: 'gemini', summary: `В первую очередь — ${factor.label.toLowerCase()}. ${factor.detail}` } };
-        }
-      } else if (!businessTypeWasManual) {
-        report = { ...report, assistant: { provider: 'gemini', summary: `Тип бизнеса по вашему описанию — «${report.businessLabel}». Факторы рассчитаны по данным района.` } };
-      }
+    const mapSelection = await chooseMap(report, description);
+    if (mapSelection) {
+      report = { ...report, assistant: mapSelection };
+    } else if (!businessTypeWasManual) {
+      report = { ...report, assistant: { provider: 'gemini', summary: `Тип бизнеса по вашему описанию — «${report.businessLabel}». Факторы рассчитаны по данным района.` } };
     }
 
     return { status: 200, body: report };

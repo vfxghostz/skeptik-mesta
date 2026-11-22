@@ -22,7 +22,8 @@ function isPlannerResult(value: unknown, input: PlannerRequest): value is Planne
   return result.zoneId === input.zoneId && result.scaleKm === input.scaleKm &&
     result.point?.[0] === input.point[0] && result.point?.[1] === input.point[1] &&
     typeof result.businessLabel === "string" &&
-    Array.isArray(result.factors) && Array.isArray(result.sources) && Array.isArray(result.events)
+    Array.isArray(result.factors) && Array.isArray(result.sources) && Array.isArray(result.events) &&
+    Array.isArray(result.layers) && Array.isArray(result.forecasts)
 }
 
 export async function requestPlanner(input: PlannerRequest, signal: AbortSignal): Promise<{ result: PlannerResult; mode: "server" | "offline" }> {

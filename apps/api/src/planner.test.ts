@@ -49,38 +49,67 @@ test('a manual category is explicit and works without Gemini', async t => {
   assert.equal(result.json().assistant, undefined);
 });
 
-test('Gemini selects a catalogue type and focuses the explanation on an existing risk', async t => {
-  const requests: unknown[] = [];
+test('Gemini receives the exact description, square image and all factor IDs for both input modes', async t => {
+  const frames: string[] = [];
+  const reports: { focusFactorId: string; weights: number[]; layerIds: string[]; forecastId: string }[] = [];
+  const descriptions: string[] = [];
   const app = buildApp({
     geminiKey: 'test-gemini-key',
-    geminiFetch: async (url, init) => {
-      assert.match(String(url), /^https:\/\/generativelanguage\.googleapis\.com\//);
-      assert.equal(new Headers(init?.headers).get('x-goog-api-key'), 'test-gemini-key');
-      const body = JSON.parse(String(init?.body)) as {
-        contents: { parts: { text: string }[] }[];
-        generationConfig: { responseMimeType: string };
-      };
-      assert.equal(body.generationConfig.responseMimeType, 'application/json');
-      const options = JSON.parse(body.contents[0].parts[0].text) as {
-        catalog?: { id: string }[];
-        factors?: { id: string; detail: string }[];
-      };
-      requests.push(options);
-      if (options.catalog) {
-        assert.equal(options.catalog.length, 9);
-        return geminiOutput({ businessTypeId: business.id });
-      }
-      assert.ok(options.factors?.length);
-      return geminiOutput({ factorId: options.factors[0].id });
+    geminiFetch: async (_url, init) => {
+      const body = JSON.parse(String(init?.body));
+      const [text, image] = body.contents[0].parts;
+      const opts = JSON.parse(text.text);
+      if (opts.catalog) return geminiOutput({ businessTypeId: business.id });
+      assert.equal(image.inlineData.mimeType, 'image/png');
+      assert.equal(Buffer.from(image.inlineData.data, 'base64').readUInt32BE(0), 0x89504e47);
+      frames.push(image.inlineData.data);
+      assert.equal(opts.factors.length, 32);
+      assert.equal(new Set(opts.factors.map((item: {id: string}) => item.id)).size, 32);
+      assert.ok(opts.legend.layers.length && opts.forecasts[0].points.length);
+      const id = opts.description.includes('коляск') ? 'C05' : 'C02';
+      const reply = { focusFactorId: id, weights: opts.factors.map((item: {id: string}) => item.id === id ? 3 : 1),
+        layerIds: [opts.forecasts[0].layerId], forecastId: opts.forecasts[0].id };
+      reports.push(reply);
+      descriptions.push(opts.description);
+      return geminiOutput({ ...reply, weights: Object.fromEntries(opts.factors.map((f: {id: string}, i: number) => [f.id, reply.weights[i]])), quote: opts.description, mechanism: 'access' });
     },
   });
   t.after(() => app.close());
-  const result = await app.inject({ method: 'POST', url: route, payload: input });
-  assert.equal(result.statusCode, 200);
-  const report = result.json();
-  assert.equal(requests.length, 2);
-  assert.equal(report.assistant.provider, 'gemini');
-  assert.ok(report.factors.some((factor: { detail: string }) => report.assistant.summary.endsWith(factor.detail)));
+  for (const [index, description] of ['Кафе для семей с колясками', 'Кафе для водителей'].entries()) {
+    const payload = { ...input, scaleKm: index === 0 ? 1 : 3, description,
+      ...(index ? { businessTypeId: business.id } : {}) };
+    const response = await app.inject({ method: 'POST', url: route, payload });
+    assert.equal(response.statusCode, 200);
+    const { assistant } = response.json();
+    assert.ok(assistant?.summary.includes(description));
+    assert.equal(descriptions[index], description);
+    assert.deepEqual(assistant.weights, reports[index].weights);
+    assert.equal(assistant.focusFactorId, index ? 'C02' : 'C05');
+    assert.equal(assistant.forecastId, reports[index].forecastId);
+  }
+  assert.notEqual(frames[0], frames[1]);
+});
+
+test('unrecognised layer IDs or incomplete weights fall back to the computed map', async t => {
+  const app = buildApp({ geminiKey: 'test-gemini-key', geminiFetch: async () =>
+    geminiOutput({ focusFactorId: 'C01', weights: [3], layerIds: ['invented'], reason: 'Доход вырастет' }) });
+  t.after(() => app.close());
+  const response = await app.inject({method: 'POST', url: route, payload: {...input, businessTypeId: business.id}});
+  assert.equal(response.statusCode, 200);
+  assert.equal(response.json().assistant, undefined);
+  assert.ok(response.json().forecasts.length);
+});
+
+test('a point near Saya Park and a point outside its reference radius have different 2028 scenarios', async t => {
+  const app = buildApp();
+  t.after(() => app.close());
+  for (const [point, expected] of [[[57.1406, 50.2738], 60000], [[57.119, 50.260], 0]] as const) {
+    const r = await app.inject({method: 'POST', url: route, payload: {...input, zoneId: 'batys', point, businessTypeId: 'grocery'}});
+    assert.equal(r.statusCode, 200);
+    const forecast = r.json().forecasts.find((f: {id:string}) => f.id === 'retail-m2');
+    assert.equal(forecast.points.find((p: {year:number}) => p.year === 2026).value, 0);
+    assert.equal(forecast.points.find((p: {year:number}) => p.year === 2028).value, expected);
+  }
 });
 
 test('Gemini can request clarification or prompt a manual choice on failure', async t => {

@@ -1,16 +1,17 @@
 export const geminiModelName = 'gemini-3.1-flash-lite';
 
-type Part = { text: string } | { inlineData: { mimeType: string; data: string } };
+export type GeminiPart = { text: string } | { inlineData: { mimeType: string; data: string } };
 
 export async function requestGeminiJson({
-  apiKey, instructions, parts, responseSchema, fetcher = fetch, timeout = 9_000,
+  apiKey, instructions, parts, responseSchema, fetcher = fetch, timeout = 9_000, maxOutputTokens = 256,
 }: {
   apiKey: string;
   instructions: string;
-  parts: Part[];
+  parts: GeminiPart[];
   responseSchema: object;
   fetcher?: typeof fetch;
   timeout?: number;
+  maxOutputTokens?: number;
 }): Promise<unknown> {
   const response = await fetcher(`https://generativelanguage.googleapis.com/v1beta/models/${geminiModelName}:generateContent`, {
     method: 'POST',
@@ -20,7 +21,7 @@ export async function requestGeminiJson({
       contents: [{ role: 'user', parts }],
       generationConfig: {
         temperature: 0,
-        maxOutputTokens: 256,
+        maxOutputTokens,
         responseMimeType: 'application/json',
         responseJsonSchema: responseSchema,
         thinkingConfig: { thinkingLevel: 'minimal' },
