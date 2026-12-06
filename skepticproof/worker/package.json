@@ -1,0 +1,15 @@
+{
+  "name": "skeptik-mesta-api",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Backend AI-проверки для SkepticProof: Cloudflare Worker → Gemini API с Google Search grounding",
+  "scripts": {
+    "dev": "wrangler dev --port 8787",
+    "deploy": "wrangler deploy",
+    "test": "node --test test/*.test.js"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}

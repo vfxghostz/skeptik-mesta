@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>SkepticProof — проверка локации перед арендой</title>
+  <meta name="description" content="Что на самом деле вокруг точки: конкуренты, транспорт, стройки и проверка фактов с источниками. Алматы, Астана, Актобе." />
+  <meta name="theme-color" content="#f5f6f3" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232747d4'/%3E%3Cpath d='M16 6a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z' fill='%23fff'/%3E%3C/svg%3E" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700&family=PT+Serif:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.css" />
+  <script src="https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.js" defer></script>
+
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+<a class="skip-link" href="#panel">К панели поиска</a>
+
+<header class="topbar">
+  <a class="brand" href="./" aria-label="SkepticProof — на главную">
+    <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7"/><path d="M16 6a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z"/></svg>
+    <span class="brand-name">SkepticProof</span>
+  </a>
+
+  <div class="city-switch" role="radiogroup" aria-label="Город">
+    <button type="button" role="radio" class="city-btn" data-city="almaty" aria-checked="true">Алматы</button>
+    <button type="button" role="radio" class="city-btn" data-city="astana" aria-checked="false">Астана</button>
+    <button type="button" role="radio" class="city-btn" data-city="aktobe" aria-checked="false">Актобе</button>
+  </div>
+
+  <nav class="topnav" aria-label="Разделы">
+    <button type="button" class="nav-btn" data-open="modal-method">Как это работает</button>
+    <button type="button" class="nav-btn" data-open="modal-sources">Источники</button>
+    <button type="button" class="nav-btn" data-open="modal-history">История <span class="count-dot" id="history-count" hidden></span></button>
+    <button type="button" class="nav-btn nav-icon" data-open="modal-settings" aria-label="Настройки">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+    </button>
+  </nav>
+</header>
+
+<div class="app">
+  <!-- ════════════ Панель ════════════ -->
+  <aside class="panel" id="panel" aria-label="Поиск и анализ">
+    <div class="search" role="search">
+      <label class="visually-hidden" for="search-input">Поиск места, адреса или координат</label>
+      <div class="search-field">
+        <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>
+        <input id="search-input" type="search" autocomplete="off" spellcheck="false"
+               placeholder="Место, адрес, «аптека» или координаты"
+               role="combobox" aria-expanded="false" aria-controls="search-results" aria-autocomplete="list" />
+        <button type="button" class="search-clear" id="search-clear" aria-label="Очистить поиск" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </div>
+      <div class="search-results" id="search-results" role="listbox" aria-label="Результаты поиска" hidden></div>
+    </div>
+
+    <div class="tabs" role="tablist" aria-label="Режим">
+      <button type="button" role="tab" class="tab" id="tab-point" aria-controls="view-point" aria-selected="true">Анализ точки</button>
+      <button type="button" role="tab" class="tab" id="tab-places" aria-controls="view-places" aria-selected="false" tabindex="-1">Места в зоне <span class="tab-badge" id="places-badge" hidden></span></button>
+    </div>
+
+    <!-- Анализ точки -->
+    <section class="view" id="view-point" role="tabpanel" aria-labelledby="tab-point">
+      <div class="demo-bar">
+        <button type="button" class="demo-btn" id="btn-demo">Пример: Актобе</button>
+        <span class="hint">Готовая точка с сохранёнными данными. Работает, даже если OpenStreetMap не отвечает.</span>
+      </div>
+
+      <section class="promise" id="promise-box" aria-labelledby="promise-title">
+        <h2 class="promise-title" id="promise-title">Что вам обещают про это место?</h2>
+        <p class="promise-lead">Вставьте фразу арендодателя, риелтора или из объявления. Найдём источники и покажем: подтверждено, не подтверждено или противоречит.</p>
+        <p class="promise-point" id="promise-point" data-state="empty">Сначала выберите место: кликните по карте или найдите адрес в поиске.</p>
+        <div class="field">
+          <div class="label-row">
+            <label for="promise-text">Что обещают</label>
+            <span class="counter num" id="promise-counter">0/500</span>
+          </div>
+          <textarea id="promise-text" maxlength="500" rows="2" placeholder="Например: «Рядом скоро откроют станцию LRT»"></textarea>
+        </div>
+        <div class="promise-examples" id="promise-examples" aria-label="Примеры обещаний">
+          <button type="button" class="example-chip">Рядом скоро откроют станцию LRT</button>
+          <button type="button" class="example-chip">Напротив построят большой ТРЦ</button>
+          <button type="button" class="example-chip">Здесь огромная проходимость</button>
+          <button type="button" class="example-chip">Улицу скоро расширят и сделают парковку</button>
+        </div>
+        <p class="form-error" id="promise-error" role="alert" hidden></p>
+        <button type="button" class="btn btn-primary" id="btn-promise">Проверить обещание</button>
+        <div class="promise-result" id="promise-result" aria-live="polite"></div>
+      </section>
+
+      <div class="point-box" id="point-box" data-state="empty">
+        <div class="point-empty">
+          <p class="point-title">Выберите точку</p>
+          <p class="hint">Кликните по карте, найдите адрес в поиске или введите координаты. Метку можно перетаскивать.</p>
+        </div>
+        <div class="point-filled">
+          <p class="point-title" id="point-address">—</p>
+          <p class="point-meta"><span id="point-coords" class="num">—</span>
+            <button type="button" class="link-btn" id="copy-coords">Копировать</button></p>
+          <p class="point-warning" id="point-warning" hidden></p>
+          <div class="point-restriction" id="point-restriction" role="status" hidden></div>
+        </div>
+      </div>
+
+
+      <form class="form" id="analysis-form" novalidate>
+        <h2 class="form-title">Анализ района</h2>
+        <div class="field">
+          <label for="category">Что вы открываете</label>
+          <select id="category" required>
+            <option value="">Выберите вид бизнеса</option>
+          </select>
+          <p class="hint">По этому виду ищем конкурентов поблизости.</p>
+        </div>
+
+        <fieldset class="field">
+          <legend>Радиус анализа</legend>
+          <div class="segmented" id="radius-group">
+            <label><input type="radio" name="radius" value="500" /><span>500 м<small>пешком 7 мин</small></span></label>
+            <label><input type="radio" name="radius" value="1000" checked /><span>1 км<small>пешком 15 мин</small></span></label>
+            <label><input type="radio" name="radius" value="2500" /><span>2,5 км<small>район</small></span></label>
+          </div>
+        </fieldset>
+
+        <div class="field">
+          <div class="label-row">
+            <label for="business-desc">Описание бизнеса <span class="optional">необязательно</span></label>
+            <span class="counter num" id="desc-counter">0/600</span>
+          </div>
+          <textarea id="business-desc" maxlength="600" rows="3" placeholder="Например: кофейня на 30 мест, средний чек 2 500 ₸, утренний трафик"></textarea>
+          <p class="hint">Используется только для AI-проверки района.</p>
+        </div>
+
+        <p class="form-error" id="form-error" role="alert" hidden></p>
+        <button type="submit" class="btn btn-primary" id="btn-analyze">Собрать данные о районе</button>
+      </form>
+
+      <div class="results" id="results" hidden aria-live="polite"></div>
+    </section>
+
+    <!-- Места в зоне -->
+    <section class="view" id="view-places" role="tabpanel" aria-labelledby="tab-places" hidden>
+      <div class="places-toolbar">
+        <div class="chips" id="group-chips" role="group" aria-label="Показывать на карте"></div>
+        <label class="visually-hidden" for="places-filter">Фильтр по названию</label>
+        <input type="search" id="places-filter" class="input-sm" placeholder="Фильтр по названию или типу" />
+        <label class="check"><input type="checkbox" id="hide-unnamed" checked /> Скрыть объекты без названия</label>
+      </div>
+      <ul class="place-list" id="place-list"></ul>
+      <div class="empty" id="places-empty">
+        <p>Здесь появятся объекты вокруг выбранной точки.</p>
+        <button type="button" class="link-btn" data-goto="point">Выбрать точку и радиус</button>
+      </div>
+    </section>
+
+    <!-- Карточка места -->
+    <section class="card" id="place-card" hidden aria-labelledby="card-title" tabindex="-1">
+      <div class="card-head">
+        <button type="button" class="back-btn" id="card-back">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>Назад
+        </button>
+        <p class="card-type" id="card-type"></p>
+        <h2 class="card-title" id="card-title"></h2>
+        <p class="card-sub" id="card-sub"></p>
+      </div>
+      <div class="tabs tabs-sm" role="tablist" aria-label="Карточка места">
+        <button type="button" role="tab" class="tab" id="ctab-info" aria-controls="cview-info" aria-selected="true">Сведения</button>
+        <button type="button" role="tab" class="tab" id="ctab-check" aria-controls="cview-check" aria-selected="false" tabindex="-1">Проверка</button>
+        <button type="button" role="tab" class="tab" id="ctab-sources" aria-controls="cview-sources" aria-selected="false" tabindex="-1">Источники <span class="tab-badge" id="sources-badge" hidden></span></button>
+      </div>
+      <div class="card-body">
+        <div class="view" id="cview-info" role="tabpanel" aria-labelledby="ctab-info"></div>
+        <div class="view" id="cview-check" role="tabpanel" aria-labelledby="ctab-check" hidden></div>
+        <div class="view" id="cview-sources" role="tabpanel" aria-labelledby="ctab-sources" hidden></div>
+      </div>
+    </section>
+  </aside>
+
+  <!-- ════════════ Карта ════════════ -->
+  <main class="map-area" aria-label="Карта">
+    <div id="map" class="map"></div>
+    <div class="map-status" id="map-status" role="status" hidden></div>
+    <div class="basemap-switch" role="radiogroup" aria-label="Вид карты">
+      <button type="button" role="radio" data-basemap="light" aria-checked="true">Светлая</button>
+      <button type="button" role="radio" data-basemap="detailed" aria-checked="false">Подробная</button>
+      <button type="button" role="radio" data-basemap="satellite" aria-checked="false">Спутник</button>
+    </div>
+    <div class="map-error" id="map-error" hidden>
+      <p><strong>Карта не загрузилась.</strong> Проверьте интернет и обновите страницу. Поиск и анализ продолжают работать.</p>
+    </div>
+  </main>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<!-- ════════════ Модальные окна ════════════ -->
+<dialog class="modal" id="modal-method" aria-labelledby="mm-title">
+  <div class="modal-head"><h2 id="mm-title">Как это работает</h2><button type="button" class="icon-btn" data-close aria-label="Закрыть"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+  <div class="modal-body prose">
+    <ol class="steps">
+      <li><strong>Проверка обещаний.</strong> Вставьте фразу арендодателя или риелтора («рядом откроют LRT», «тут огромная проходимость»). Сервер найдёт страницы в интернете, и каждое утверждение получит статус: подтверждено, не подтверждено или противоречит — со ссылками на источники.</li>
+      <li><strong>Город и граница.</strong> Административная граница города загружается из OpenStreetMap. Всё, что лежит за ней, в анализ не попадает, даже если формально рядом.</li>
+      <li><strong>Объекты вокруг точки.</strong> Конкуренты, остановки, точки притяжения и стройки берутся из OpenStreetMap в момент запроса. У каждого объекта есть ссылка на запись в OSM и дата последней правки.</li>
+      <li><strong>Проверка фактов.</strong> По кнопке «Проверить» данные о месте отправляются на наш сервер. Сервер ищет страницы в интернете (Tavily), а Gemini разбирает утверждения по одному и опирается только на найденные страницы. Ссылки на источники берутся из результатов поиска, а не из текста модели.</li>
+    </ol>
+    <h3>Чему не стоит доверять вслепую</h3>
+    <p>OpenStreetMap заполняют люди: новое кафе может ещё не появиться, закрытое — ещё не исчезнуть. AI может ошибаться в выводах, поэтому рядом с каждым выводом есть источник, который можно открыть и прочитать самому. Если источников мало, сервис так и пишет: «недостаточно данных».</p>
+    <p>Сервис не заменяет выписку из реестра, разрешения на строительство и личный осмотр помещения.</p>
+  </div>
+</dialog>
+
+<dialog class="modal modal-wide" id="modal-sources" aria-labelledby="ms-title">
+  <div class="modal-head"><h2 id="ms-title">Откуда данные</h2><button type="button" class="icon-btn" data-close aria-label="Закрыть"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+  <div class="modal-body" id="sources-body"></div>
+</dialog>
+
+<dialog class="modal" id="modal-history" aria-labelledby="mh-title">
+  <div class="modal-head"><h2 id="mh-title">История проверок</h2><button type="button" class="icon-btn" data-close aria-label="Закрыть"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+  <div class="modal-body">
+    <p class="hint">Хранится только в этом браузере.</p>
+    <ul class="history-list" id="history-list"></ul>
+    <button type="button" class="btn btn-ghost" id="history-clear">Очистить историю</button>
+  </div>
+</dialog>
+
+<dialog class="modal" id="modal-settings" aria-labelledby="mset-title">
+  <div class="modal-head"><h2 id="mset-title">Настройки</h2><button type="button" class="icon-btn" data-close aria-label="Закрыть"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+  <form class="modal-body form" id="settings-form" method="dialog">
+    <div class="field">
+      <label for="set-api">Адрес backend-а AI-проверки</label>
+      <input type="url" id="set-api" placeholder="https://skeptik-api.<аккаунт>.workers.dev" autocomplete="off" />
+      <p class="hint">Ключ Gemini хранится на сервере. Здесь указывается только адрес сервера.</p>
+    </div>
+    <div class="field">
+      <label for="set-maptiler">Ключ MapTiler <span class="optional">необязательно</span></label>
+      <input type="text" id="set-maptiler" placeholder="Без ключа используется OpenFreeMap" autocomplete="off" />
+      <p class="hint">Публичный ключ для карт. Сохраняется в этом браузере.</p>
+    </div>
+    <div class="row-btns">
+      <button type="submit" class="btn btn-primary" id="settings-save">Сохранить</button>
+      <button type="button" class="btn btn-ghost" data-close>Отмена</button>
+    </div>
+  </form>
+</dialog>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,4 @@
+# Скопируйте в .dev.vars для локального запуска `npm run dev`.
+# Файл .dev.vars в git не попадает (см. .gitignore).
+GEMINI_API_KEY=your-gemini-api-key-here
+TAVILY_API_KEY=

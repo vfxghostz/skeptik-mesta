@@ -1,0 +1,27 @@
+# Cloudflare Worker — backend AI-проверки «Скептик места».
+# Документация: ../README.md, раздел «Backend».
+name = "skeptik-mesta-api"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+
+[vars]
+# Сайты, которым разрешено обращаться к API (через запятую, без слеша в конце).
+ALLOWED_ORIGINS = "https://aldik1910.github.io,http://localhost:8080,http://127.0.0.1:8080"
+# Модель Gemini.
+# Если задан секрет TAVILY_API_KEY, источники ищет Tavily, а Gemini работает без встроенного поиска —
+# так бесплатно: gemini-3.5-flash-lite даёт 500 запросов в день без привязанной карты.
+# Без TAVILY_API_KEY используется встроенный поиск Google (у Gemini 3+ — только на платном тарифе).
+GEMINI_MODEL = "gemini-3.5-flash-lite"
+# Запасные лимиты на IP (если Rate Limiting binding недоступен).
+RATE_LIMIT_PER_MINUTE = "5"
+RATE_LIMIT_PER_DAY = "60"
+
+# Встроенный ограничитель частоты Cloudflare: 5 запросов в минуту на IP.
+[[ratelimits]]
+name = "RATE_LIMITER"
+namespace_id = "1001"
+simple = { limit = 5, period = 60 }
+
+# Секреты НЕ указываются здесь. Добавьте их командами:
+#   npx wrangler secret put GEMINI_API_KEY
+#   npx wrangler secret put TAVILY_API_KEY   (бесплатный ключ: https://app.tavily.com)
