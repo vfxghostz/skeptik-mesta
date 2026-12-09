@@ -230,50 +230,46 @@ export function rankModels(names) {
   return names.filter((n) => /^gemini-/.test(n) && !bad.test(n)).sort((a, b) => score(b) - score(a));
 }
 
-/** Модели, у которых поиск Google входит в бесплатный тариф Gemini API. */
-export const FREE_GROUNDING_MODELS = ['gemini-2.5-flash', 'gemini-2.5-flash-lite'];
-/** Бесплатные модели без поиска с большим дневным лимитом (Flash-Lite: 500 в день), затем Flash (20 в день). */
-export const FREE_TEXT_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.8-flash', 'gemini-3.6-flash'];
+const flashModels = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.8-flash',
+  'gemini-3.7-flash', 'gemini-3.6-flash', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
+
+export const defaultProofModel = flashModels[0];
+export function proofModel(preferred) {
+  return flashModels.includes(preferred) ? preferred : defaultProofModel;
+}
 
 let workingModel = null;
-/** Только для тестов. */
 export function resetModelCache() { workingModel = null; }
 
-/**
- * Вызывает Gemini, сам подбирая рабочую модель:
- * 1) запомненная рабочая модель или GEMINI_MODEL;
- * 2) если модель отклонена (400/404) — список моделей ключа (ListModels), по порядку.
- */
 export async function callGeminiAuto({ apiKey, preferred, prompt, fetchImpl = fetch, googleSearch = true }) {
-  const tried = new Set();
-  const first = workingModel || preferred;
-  let lastErr = null;
-  const attempt = async (model) => {
-    tried.add(model);
+  const first = workingModel || proofModel(preferred);
+  async function attempt(model) {
     const response = await callGemini({ apiKey, model, prompt, fetchImpl, googleSearch });
     workingModel = model;
     return { response, model };
-  };
+  }
+
+  let lastError;
   try {
     return await attempt(first);
-  } catch (e) {
-    if (!e.modelRejected) throw e;
-    lastErr = e;
+  } catch (error) {
+    if (!error.modelRejected) throw error;
+    lastError = error;
   }
-  // На бесплатном тарифе поиск Google работает только у моделей 2.5 (500 запросов в день),
-  // поэтому при отказе сначала пробуем их.
+
   const listed = await listModels({ apiKey, fetchImpl });
-  const free = (googleSearch ? FREE_GROUNDING_MODELS : FREE_TEXT_MODELS).filter((m) => listed.includes(m));
-  const available = [...free, ...rankModels(listed).filter((m) => !free.includes(m))];
-  for (const model of available.filter((m) => !tried.has(m)).slice(0, 8)) {
+  const order = googleSearch
+    ? ['gemini-2.5-flash', 'gemini-2.5-flash-lite', ...flashModels.slice(0, -2)]
+    : flashModels;
+  for (const model of order.filter(model => model !== first && listed.includes(model))) {
     try {
       return await attempt(model);
-    } catch (e) {
-      if (!e.modelRejected) throw e;
-      lastErr = e;
+    } catch (error) {
+      if (!error.modelRejected) throw error;
+      if (error.status === 429 || lastError.status !== 429) lastError = error;
     }
   }
-  throw lastErr;
+  throw lastError;
 }
 
 // ── Разбор ответа ────────────────────────────────────────────────────────────

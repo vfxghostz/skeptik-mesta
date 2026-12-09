@@ -10,7 +10,7 @@
  */
 
 import { gatherSources, buildQueries, sourcesBlock, SEARCH_INSTRUCTIONS, buildResultFromSearch } from './websearch.js';
-import { buildPrompt, callGeminiAuto, listModels, rankModels, probeModel, buildResult, resolveSourceUrls, UpstreamError } from './verify.js';
+import { buildPrompt, callGeminiAuto, proofModel, listModels, rankModels, probeModel, buildResult, resolveSourceUrls, UpstreamError } from './verify.js';
 
 const MAX_BODY_BYTES = 8 * 1024;
 const KZ_BBOX = { minLat: 40.5, maxLat: 55.5, minLon: 46.4, maxLon: 87.4 };
@@ -181,7 +181,7 @@ export default {
     }
 
     if (url.pathname === '/health' && request.method === 'GET') {
-      const info = { ok: true, model: env.GEMINI_MODEL || 'gemini-3.5-flash-lite', configured: Boolean(env.GEMINI_API_KEY), search: env.TAVILY_API_KEY ? 'tavily' : 'google' };
+      const info = { ok: true, model: proofModel(env.GEMINI_MODEL), configured: Boolean(env.GEMINI_API_KEY), search: env.TAVILY_API_KEY ? 'tavily' : 'google' };
       // /health?models=1 — какие модели доступны ключу (только названия, сам ключ не раскрывается).
       if (url.searchParams.get('models') === '1' && env.GEMINI_API_KEY) {
         const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
@@ -192,7 +192,7 @@ export default {
       if (url.searchParams.get('probe') === '1' && env.GEMINI_API_KEY) {
         const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
         if (!(await checkRateLimit(env, ip))) return error('rate_limited', 'Подождите минуту.', 429, cors);
-        const m = String(url.searchParams.get('model') || info.model).replace(/[^a-z0-9.\-]/gi, '').slice(0, 60);
+        const m = proofModel(url.searchParams.get('model') || info.model);
         info.probe = await probeModel({ apiKey: env.GEMINI_API_KEY, model: m, fetchImpl });
         info.colo = request.cf?.colo || null;
         info.country = request.cf?.country || null;
@@ -233,7 +233,7 @@ export default {
     const { value, error: validationError } = validateInput(body);
     if (validationError) return error('invalid_input', validationError, 400, cors);
 
-    const preferred = env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
+    const preferred = proofModel(env.GEMINI_MODEL);
     try {
       // Режим 1 (бесплатный): свой поиск через Tavily + Gemini без встроенного поиска.
       if (env.TAVILY_API_KEY) {

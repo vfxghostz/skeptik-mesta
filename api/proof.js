@@ -9,7 +9,8 @@ export default {
     const origin = new URL(request.url).origin;
     const env = {
       GEMINI_API_KEY: process.env.GEMINI_API_KEY,
-      GEMINI_MODEL: process.env.GEMINI_MODEL || 'gemini-3.1-flash-lite',
+      GEMINI_MODEL: process.env.GEMINI_MODEL,
+      TAVILY_API_KEY: process.env.TAVILY_API_KEY,
       ALLOWED_ORIGINS: [origin, process.env.SKEPTICPROOF_ALLOWED_ORIGINS].filter(Boolean).join(','),
     };
     return worker.fetch(new Request(url, request), env, {});

@@ -479,3 +479,20 @@ test('обещание: без района и адреса — один пои�
   const q = buildQueries({ mode: 'promise', city: { name: 'Актобе' }, promise: { text: 'Тут огромная проходимость', address: '', district: '' } });
   assert.equal(q.length, 1);
 });
+
+test('Carbon is rejected both as the configured model and as a fallback', async () => {
+  resetModelCache();
+  const attempted = [];
+  const fetchImpl = async (url) => {
+    const path = new URL(url).pathname;
+    if (path === '/v1beta/models') {
+      return Response.json({ models: [{ name: 'models/gemini-4-carbon', supportedGenerationMethods: ['generateContent'] }] });
+    }
+    attempted.push(path);
+    return Response.json({ error: { code: 429, message: 'Quota exceeded' } }, { status: 429 });
+  };
+  const response = await worker.fetch(req(placeBody, { ip: '9.9.9.14' }),
+    { ...env, GEMINI_MODEL: 'gemini-4-carbon' }, {}, { fetch: fetchImpl });
+  assert.equal(response.status, 429);
+  assert.deepEqual(attempted, ['/v1beta/models/gemini-3.5-flash-lite:generateContent']);
+});
