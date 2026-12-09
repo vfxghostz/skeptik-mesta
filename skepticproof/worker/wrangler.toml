@@ -1,4 +1,4 @@
-# Cloudflare Worker — backend AI-проверки «Скептик места».
+# Cloudflare Worker — backend AI-проверки SkepticProof.
 # Документация: ../README.md, раздел «Backend».
 name = "skeptik-mesta-api"
 main = "src/index.js"

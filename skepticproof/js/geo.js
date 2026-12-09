@@ -58,8 +58,11 @@ async function overpassOne(endpoint, query, signal) {
   if (res.status === 429 || res.status === 504) throw new GeoError('Сервер OpenStreetMap перегружен', 'busy');
   if (!res.ok) throw new GeoError(`Overpass ответил ${res.status}`, 'http');
   const json = await res.json();
-  if (json.remark && /runtime error|timed out/i.test(json.remark)) {
+  if (json?.remark && /runtime error|timed out/i.test(json.remark)) {
     throw new GeoError('Запрос к OpenStreetMap не уложился во время', 'timeout');
+  }
+  if (json?.error || !Array.isArray(json?.elements)) {
+    throw new GeoError('Сервер Overpass не вернул список объектов', 'upstream');
   }
   return json;
 }

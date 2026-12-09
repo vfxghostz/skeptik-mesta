@@ -166,3 +166,23 @@ test('готовые границы городов: центр внутри, п�
     assert.ok(pointInBoundary(c.probe[0], c.probe[1], b), `точка-зонд ${id} внутри своей границы`);
   }
 });
+
+test('Overpass rejects an HTTP 200 error and keeps waiting for a valid mirror', async t => {
+  const { overpass } = await import('../js/geo.js');
+  const elements = [{ type: 'node', id: 42, tags: { shop: 'supermarket' } }];
+  let calls = 0;
+  t.mock.method(globalThis, 'fetch', async () => {
+    if (++calls === 1) return Response.json({ error: 'Upstream refused request' });
+    await new Promise(resolve => setTimeout(resolve, 10));
+    return Response.json({ elements });
+  });
+  assert.deepEqual((await overpass('test query')).elements, elements);
+});
+
+test('Overpass separates an unavailable dataset from a valid empty dataset', async t => {
+  const { overpass } = await import('../js/geo.js');
+  const upstream = t.mock.method(globalThis, 'fetch', async () => Response.json({}));
+  await assert.rejects(overpass('test query'), { kind: 'upstream' });
+  upstream.mock.mockImplementation(async () => Response.json({ elements: [] }));
+  assert.deepEqual((await overpass('test query')).elements, []);
+});

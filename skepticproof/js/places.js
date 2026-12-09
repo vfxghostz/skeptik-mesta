@@ -146,12 +146,12 @@ function matchesCategory(t, categoryId) {
  * 2) клиент повторно проверяет точку-в-полигоне и расстояние до центра зоны.
  */
 export async function loadZonePlaces({ lat, lng, radiusM, categoryId, city, boundary, signal }) {
-  const cacheKey = `zone:${city.id}:${categoryId}:${lat.toFixed(4)}:${lng.toFixed(4)}:${radiusM}`;
+  const cacheKey = `zone:v2:${city.id}:${categoryId}:${lat.toFixed(4)}:${lng.toFixed(4)}:${radiusM}`;
   let json = cacheGet(cacheKey, ZONE_TTL);
   if (!json) {
     const query = buildZoneQuery({ lat, lng, radiusM, categoryId });
     json = await overpass(query, { signal, timeoutMs: 30000 });
-    cacheSet(cacheKey, { elements: json.elements || [] });
+    cacheSet(cacheKey, { elements: json.elements });
   }
   return filterZoneElements(json.elements || [], { lat, lng, radiusM, categoryId, city, boundary });
 }

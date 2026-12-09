@@ -497,10 +497,10 @@ function renderResults() {
   const facts = [];
   facts.push(competitors.length
     ? `${competitors.length} ${plural(competitors.length, 'конкурент', 'конкурента', 'конкурентов')} в радиусе ${formatDistance(a.radius)}; ближайший — ${formatDistance(competitors[0].distance)}.`
-    : `Конкурентов вида «${cat.label.toLowerCase()}» в OpenStreetMap в радиусе ${formatDistance(a.radius)} не найдено. Это может значить, что их нет, или что они не отмечены на карте.`);
+    : `Конкурентов вида «${cat.label.toLowerCase()}» в радиусе ${formatDistance(a.radius)} в доступных данных карты не найдено.`);
   facts.push(nearestStop
     ? `Ближайшая остановка — ${formatDistance(nearestStop.distance)}; в пределах 500 м: ${near500}.${metro.length ? ` Станций метро/LRT в зоне: ${metro.length}.` : ''}`
-    : 'Остановок общественного транспорта в зоне не найдено.');
+    : 'Остановки общественного транспорта в доступных данных карты не найдены.');
   if (construction.length) facts.push(`${construction.length} ${plural(construction.length, 'объект', 'объекта', 'объектов')} строительства или ремонта отмечено в зоне.`);
 
   // Итог одной строкой: только выводы из найденных объектов, без баллов.
@@ -529,7 +529,7 @@ function renderResults() {
       <p class="hint">${a.source === 'demo' ? `Пример: сохранённый снимок OpenStreetMap от ${esc(fmtDate(a.capturedAt, true))}` : a.source === 'tiles' ? 'Карта OpenFreeMap (данные OSM)' : 'OpenStreetMap'}${a.source === 'demo' ? '' : `, ${esc(fmtDate(a.at, true))}`}${a.approximate ? ' · граница города приблизительная' : ''}${state.outsideCity ? ` · за границей города исключено объектов: ${state.outsideCity}` : ''}</p>
     </div>
     ${summaryHtml}
-    ${a.source === 'tiles' ? `<p class="notice">Сервер OpenStreetMap сейчас перегружен, поэтому места взяты из данных карты: без строек и без истории правок. Полные данные подгрузятся сами, когда сервер ответит.</p>` : ''}
+    ${a.source === 'tiles' ? `<p class="notice">Места взяты из резервного слоя OpenFreeMap. Покрытие может быть неполным. Стройки и история правок в этом режиме недоступны.</p>` : ''}
 
     <div class="counts" role="group" aria-label="Слои на карте">
       ${Object.entries(GROUPS).map(([id, g]) => `
@@ -542,7 +542,7 @@ function renderResults() {
     <ul class="facts">${facts.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>
 
     <h3 class="block-title">Ближайшие конкуренты</h3>
-    ${list(named.slice(0, 6), 'Именованных конкурентов поблизости нет.')}
+    ${list(named.slice(0, 6), 'В доступных данных нет названий конкурентов.')}
     ${construction.length ? `<h3 class="block-title">Стройки и ремонт</h3>${list(construction.slice(0, 6), '')}` : ''}
     ${anchors.length ? `<h3 class="block-title">Точки притяжения</h3>${list(anchors.slice(0, 5), '')}` : ''}
 

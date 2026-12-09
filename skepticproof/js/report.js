@@ -48,7 +48,7 @@ export function buildSummary(places, { category, radius, source }) {
   const areaKm2 = Math.PI * (radius / 1000) ** 2;
   const density = n / areaKm2;
   if (n === 0) {
-    parts.push({ level: 'good', text: `Конкурентов не найдено ${where}` });
+    parts.push({ level: 'none', text: `Конкуренты на карте не найдены ${where}` });
   } else {
     const what = `${n} ${pluralRu(n, ...nouns)} ${where}`;
     if (density <= SUMMARY_RULES.competitionLow) parts.push({ level: 'good', text: `Конкуренция низкая: ${what}` });
@@ -57,14 +57,14 @@ export function buildSummary(places, { category, radius, source }) {
   }
 
   const stop = stops[0];
-  if (!stop) parts.push({ level: 'bad', text: `Остановок не найдено ${where}` });
+  if (!stop) parts.push({ level: 'none', text: `Остановки на карте не найдены ${where}` });
   else if (stop.distance <= SUMMARY_RULES.transportGood) parts.push({ level: 'good', text: `Транспорт хороший: остановка в ${formatDistance(stop.distance)}` });
   else if (stop.distance <= SUMMARY_RULES.transportOk) parts.push({ level: 'mid', text: `Транспорт средний: остановка в ${formatDistance(stop.distance)}` });
   else parts.push({ level: 'bad', text: `Транспорт далеко: остановка в ${formatDistance(stop.distance)}` });
 
   if (construction.length) parts.push({ level: 'risk', text: `Риск: стройка в ${formatDistance(construction[0].distance)}` });
-  else if (source === 'tiles') parts.push({ level: 'none', text: 'Стройки: нет данных (сервер OSM перегружен)' });
-  else parts.push({ level: 'good', text: 'Строек в зоне не отмечено' });
+  else if (source === 'tiles') parts.push({ level: 'none', text: 'Стройки: данные недоступны' });
+  else parts.push({ level: 'none', text: 'Стройки на карте не отмечены' });
 
   return parts;
 }
