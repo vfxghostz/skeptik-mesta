@@ -39,6 +39,10 @@ const GROUP_COLORS = {
 };
 
 const EMPTY = { type: 'FeatureCollection', features: [] };
+const FUTURE_MARKERS = [
+  { status: 'official', color: '#2747d4', stroke: '#fff', offset: [-10, 7] },
+  { status: 'plan', color: '#edaa42', stroke: '#604116', offset: [10, 7] },
+];
 
 export class MapView {
   constructor(container, { onMapClick, onPlaceClick, onFutureClick, onReady, onLoading } = {}) {
@@ -92,7 +96,7 @@ export class MapView {
     this.map.on('style.load', () => this._onStyleLoad());
     this.map.on('click', (e) => {
       const hits = this.map.queryRenderedFeatures(e.point, { layers: this._interactiveLayers() });
-      const future = hits.find((hit) => hit.layer.id === 'future-points');
+      const future = hits.find((hit) => hit.layer.id.startsWith('future-points-'));
       if (future) {
         this.onFutureClick(future.properties.id);
         return;
@@ -119,7 +123,7 @@ export class MapView {
   }
 
   _interactiveLayers() {
-    return (this.futureMode ? ['future-points'] : ['places-points', 'places-clusters', 'search-points'])
+    return (this.futureMode ? FUTURE_MARKERS.map(({ status }) => `future-points-${status}`) : ['places-points', 'places-clusters', 'search-points'])
       .filter((id) => this.map.getLayer(id));
   }
 
@@ -194,20 +198,17 @@ export class MapView {
       layout: { 'text-field': ['get', 'name'], 'text-size': 12, 'text-offset': [0, 1.2], 'text-anchor': 'top', 'text-font': ['Noto Sans Regular'], 'text-max-width': 12 },
       paint: { 'text-color': '#1b2440', 'text-halo-color': '#fff', 'text-halo-width': 1.5 },
     });
-    layer({
-      id: 'future-highlight', type: 'circle', source: 'future',
-      filter: ['==', ['get', 'id'], ''],
-      paint: { 'circle-radius': 14, 'circle-color': '#fff8ec', 'circle-opacity': 0.8, 'circle-stroke-color': '#1f3da9', 'circle-stroke-width': 2 },
-    });
-    layer({
-      id: 'future-points', type: 'circle', source: 'future',
-      paint: {
-        'circle-radius': 8,
-        'circle-color': ['case', ['==', ['get', 'status'], 'official'], '#2747d4', '#edaa42'],
-        'circle-stroke-color': ['case', ['==', ['get', 'status'], 'official'], '#fff', '#604116'],
-        'circle-stroke-width': 2,
-      },
-    });
+    for (const { status, color, stroke, offset } of FUTURE_MARKERS) {
+      const translate = { 'circle-translate': offset, 'circle-translate-anchor': 'viewport' };
+      layer({
+        id: `future-highlight-${status}`, type: 'circle', source: 'future', filter: this._futureHighlightFilter(status),
+        paint: { ...translate, 'circle-radius': 12, 'circle-color': '#fff8ec', 'circle-opacity': 0.8, 'circle-stroke-color': color, 'circle-stroke-width': 2 },
+      });
+      layer({
+        id: `future-points-${status}`, type: 'circle', source: 'future', filter: ['==', ['get', 'status'], status],
+        paint: { ...translate, 'circle-radius': 7, 'circle-color': color, 'circle-stroke-color': stroke, 'circle-stroke-width': 2 },
+      });
+    }
 
     if (!this._handlersBound) {
       this._handlersBound = true;
@@ -227,8 +228,10 @@ export class MapView {
       });
       m.on('mouseenter', 'places-clusters', () => { m.getCanvas().style.cursor = 'pointer'; });
       m.on('mouseleave', 'places-clusters', () => { m.getCanvas().style.cursor = ''; });
-      m.on('mouseenter', 'future-points', () => { m.getCanvas().style.cursor = 'pointer'; });
-      m.on('mouseleave', 'future-points', () => { m.getCanvas().style.cursor = ''; });
+      for (const { status } of FUTURE_MARKERS) {
+        m.on('mouseenter', `future-points-${status}`, () => { m.getCanvas().style.cursor = 'pointer'; });
+        m.on('mouseleave', `future-points-${status}`, () => { m.getCanvas().style.cursor = ''; });
+      }
     }
     this._applyFutureMode();
     this._applyGroupFilter();
@@ -252,10 +255,23 @@ export class MapView {
     for (const id of ['places-clusters', 'places-cluster-count', 'places-points', 'search-points', 'search-labels']) {
       if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', this.futureMode ? 'none' : 'visible');
     }
-    for (const id of ['future-highlight', 'future-points']) {
-      if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', this.futureMode ? 'visible' : 'none');
+    for (const { status } of FUTURE_MARKERS) {
+      for (const id of [`future-highlight-${status}`, `future-points-${status}`]) {
+        if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', this.futureMode ? 'visible' : 'none');
+      }
     }
-    if (map.getLayer('future-highlight')) map.setFilter('future-highlight', ['==', ['get', 'id'], this.futureSelectedId ?? '']);
+    this._updateFutureHighlight();
+  }
+
+  _futureHighlightFilter(status) {
+    return ['all', ['==', ['get', 'status'], status], ['==', ['get', 'id'], this.futureSelectedId ?? '']];
+  }
+
+  _updateFutureHighlight() {
+    for (const { status } of FUTURE_MARKERS) {
+      const id = `future-highlight-${status}`;
+      if (this.map?.getLayer(id)) this.map.setFilter(id, this._futureHighlightFilter(status));
+    }
   }
 
   setFutureEvents(events) {
@@ -273,7 +289,7 @@ export class MapView {
     this.futureSelectedId = event?.id ?? null;
     const map = this.map;
     if (!map) return;
-    if (map.getLayer('future-highlight')) map.setFilter('future-highlight', ['==', ['get', 'id'], this.futureSelectedId ?? '']);
+    this._updateFutureHighlight();
     if (fly && event?.coordinates) {
       map.easeTo({
         center: event.coordinates,
