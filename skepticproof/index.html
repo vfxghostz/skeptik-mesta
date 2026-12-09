@@ -62,6 +62,7 @@
     <div class="tabs" role="tablist" aria-label="Режим">
       <button type="button" role="tab" class="tab" id="tab-point" aria-controls="view-point" aria-selected="true">Анализ точки</button>
       <button type="button" role="tab" class="tab" id="tab-places" aria-controls="view-places" aria-selected="false" tabindex="-1">Места в зоне <span class="tab-badge" id="places-badge" hidden></span></button>
+      <button type="button" role="tab" class="tab" id="tab-future" aria-controls="view-future" aria-selected="false" tabindex="-1">Будущее района</button>
     </div>
 
     <!-- Анализ точки -->
@@ -156,6 +157,36 @@
         <p>Здесь появятся объекты вокруг выбранной точки.</p>
         <button type="button" class="link-btn" data-goto="point">Выбрать точку и радиус</button>
       </div>
+    </section>
+
+    <section class="view future-view" id="view-future" role="tabpanel" aria-labelledby="tab-future" hidden>
+      <header class="future-head">
+        <h2>Будущее района</h2>
+        <p id="future-context">Выберите точку, чтобы увидеть события в её зоне.</p>
+      </header>
+      <div class="empty" id="future-no-point">
+        <button type="button" class="link-btn" data-goto="point">Выбрать точку и радиус</button>
+      </div>
+      <div id="future-content" hidden>
+        <div class="future-timeline" id="future-timeline" hidden>
+          <div class="future-time-head">
+            <label for="future-year">События к году</label>
+            <output id="future-year-label" for="future-year"></output>
+            <button type="button" class="btn btn-sm" id="future-play" aria-pressed="false">Воспроизвести</button>
+          </div>
+          <input type="range" id="future-year" min="0" value="0" />
+          <div class="future-time-range" id="future-time-range" aria-hidden="true"></div>
+        </div>
+        <div class="future-marker-key" aria-label="Обозначения на карте">
+          <span><span class="future-symbol future-symbol--official" aria-hidden="true"></span> Подтверждённое событие</span>
+          <span><span class="future-symbol future-symbol--plan" aria-hidden="true"></span> План</span>
+        </div>
+        <p id="future-note" class="future-note" role="status"></p>
+        <ul class="future-events" id="future-events"></ul>
+        <article class="future-evidence" id="future-evidence" aria-labelledby="future-evidence-title" hidden></article>
+        <p class="future-note">События показывают, что проверять на месте. Замеры трафика и расчёт влияния на бизнес выполняются отдельно.</p>
+      </div>
+      <p class="future-note"><a href="./retrospective.html">Открыть разбор влияния стройки</a></p>
     </section>
 
     <!-- Карточка места -->

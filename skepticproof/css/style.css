@@ -161,6 +161,34 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round
 .view { padding: 16px; }
 .card .view { padding: 16px 0 0; }
 
+.panel > .tabs .tab { flex: 1 1 auto; justify-content: center; margin-right: 0; font-size: var(--fs-sm); text-align: center; }
+.future-head h2 { margin: 0 0 5px; font-family: var(--serif); font-size: 1.55rem; line-height: 1.2; font-weight: 700; }
+.future-head p, .future-note { margin: 0; color: var(--ink-2); font-size: var(--fs-sm); line-height: 1.5; }
+.future-note { margin-block: 11px; }
+.future-timeline { margin-top: 15px; padding-block: 11px; border-block: 1px solid var(--line); }
+.future-time-head { display: flex; gap: 6px 11px; align-items: center; flex-wrap: wrap; }
+.future-time-head label { font-size: var(--fs-sm); }
+.future-time-head output { font-size: var(--fs-lg); font-weight: 700; font-variant-numeric: tabular-nums; color: var(--cobalt-ink); }
+.future-time-head button { margin-left: auto; }
+.future-timeline input { display: block; min-height: 30px; width: 100%; margin: 5px 0 0; accent-color: var(--cobalt); cursor: pointer; }
+.future-time-range { display: flex; justify-content: space-between; color: var(--ink-2); font-size: var(--fs-xs); }
+.future-marker-key { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 12px; font-size: var(--fs-xs); color: var(--ink-2); }
+.future-marker-key > span { display: inline-flex; gap: 6px; align-items: center; }
+.future-symbol { display: inline-block; flex: 0 0 auto; width: 9px; height: 9px; border-radius: 50%; }
+.future-symbol--official { background: var(--cobalt); }
+.future-symbol--plan { background: #edaa42; border: 1px solid #704610; }
+.future-events { display: grid; gap: 6px; padding: 0; margin: 12px 0; list-style: none; }
+.future-event { display: grid; width: 100%; min-height: 50px; grid-template-columns: auto minmax(0, 1fr); gap: 8px; padding: 8px 10px; align-items: center; text-align: left; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-sm); cursor: pointer; }
+.future-event[aria-pressed="true"] { background: var(--cobalt-soft); border-color: var(--cobalt); }
+.future-event-title, .future-event-meta { display: block; }
+.future-event-title { line-height: 1.3; font-size: var(--fs-sm); font-weight: 600; }
+.future-event-meta { margin-top: 3px; color: var(--ink-2); font-size: var(--fs-xs); }
+.future-evidence { padding: 12px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); }
+.future-evidence h3 { margin: 3px 0 7px; font-size: var(--fs-md); line-height: 1.35; }
+.future-evidence p { margin: 0 0 8px; color: var(--ink-2); font-size: var(--fs-sm); line-height: 1.5; }
+.future-source-links { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: var(--fs-sm); }
+.future-source-links a { outline-offset: 3px; }
+
 /* ── Точка ────────────────────────────────────────────────────────────────── */
 .point-box { border: 1.5px dashed var(--line); border-radius: var(--r-md); padding: 12px 14px; margin-bottom: 18px; }
 .point-box[data-state="empty"] .point-filled,
@@ -502,4 +530,5 @@ select:focus, textarea:focus, input:focus { outline: none; border-color: var(--c
   .app { display: block; height: auto; }
   .panel { border: 0; overflow: visible; }
   .view[hidden] { display: block !important; }
+  #view-future[hidden] { display: none !important; }
 }

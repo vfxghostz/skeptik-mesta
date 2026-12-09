@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Garage и Saf — ретроспектива SkepticProof</title>
+  <link rel="stylesheet" href="css/style.css">
+  <style>
+    body { overflow: auto; }
+    .cases { width: min(960px, 100% - 2rem); margin: 2rem auto 3rem; }
+    .cases > p, .case p { margin: .55rem 0; max-width: 72ch; }
+    .cases h1 { font: 700 clamp(1.8rem, 5vw, 3rem)/1.15 var(--serif); margin: 1.25rem 0 .5rem; }
+    .cases-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin: 1.4rem 0; }
+    .case { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 1.2rem; }
+    .case h2 { font-family: var(--serif); margin: .2rem 0; }
+    .case dt { font-weight: 700; margin-top: .85rem; }
+    .case dd { margin: .25rem 0; }
+    .cases a { color: var(--cobalt-ink); text-decoration: underline; }
+    .case small { color: var(--ink-2); }
+    @media (max-width: 640px) { .cases-grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <main class="cases">
+    <a href="./?city=aktobe">← К карте Актобе</a>
+    <h1>Одна дорога, два бизнеса</h1>
+    <p>Проверяем, как открытие проезда по улице Газизы Жубановой могло повлиять на подъезд к ресторану и подход к кофейне.</p>
+    <p><strong>1 декабря 2024</strong> — открыли временный проезд от проспекта Санкибай батыра до проспекта Тәуелсіздік. В июле 2025 года акимат сообщил, что работы на полном участке до Южного обхода ещё шли. Для сравнения используем дату открытия конкретного участка. <a href="https://www.youtube.com/watch?v=7PtQFMIseR4">Временный проезд</a> · <a href="https://www.gov.kz/org/aktobe-sayasat/press/news/details/1042427?lang=ru">Публикация акимата</a></p>
+    <div class="cases-grid">
+      <article class="case">
+        <h2>Dad’s Garage</h2>
+        <small>Актобе, проспект Санкибай батыра, 366Б</small>
+        <dl>
+          <dt>Что достаточно было проверить заранее</dt>
+          <dd>Сократит ли новый проезд путь от жилых кварталов к заезду ресторана.</dd>
+          <dt>Что подтверждено</dt>
+          <dd>Адрес ресторана и открытие временного проезда. Архивных замеров у заезда и числа гостей пока нет.</dd>
+          <dt>Как проверить рост посещаемости</dt>
+          <dd>Сравнить гостевые чеки за сопоставимые дни и часы до и после открытия. Отметить акции и изменения режима работы.</dd>
+        </dl>
+        <a href="https://garageaktobe.kamiqr.com/menu/basic">Адрес от ресторана</a>
+      </article>
+      <article class="case">
+        <h2>Saf</h2>
+        <small>Актобе, микрорайон Алтын Орда, 51В</small>
+        <dl>
+          <dt>Что достаточно было проверить заранее</dt>
+          <dd>Меняет ли проезд путь от жилых домов и остановок до тротуара перед кофейней.</dd>
+          <dt>Что подтверждено</dt>
+          <dd>В карточке кофейни есть отзыв от 27 ноября 2024 года, до временного открытия. Изменение потока и заказов не измерено.</dd>
+          <dt>Как проверить влияние</dt>
+          <dd>Сопоставить подсчёт прохожих у фасада и заказы навынос в одинаковые часы. Для сравнения с 2024 годом потребуются архивные замеры или записи продаж.</dd>
+        </dl>
+        <a href="./?city=aktobe&amp;pt=50.270851%2C57.138458">Saf на карте SkepticProof</a> · <a href="https://yandex.kz/maps/ru/org/saf/118614656257/?lang=ru">Карточка кофейни</a>
+      </article>
+    </div>
+    <p><strong>Что показывает кейс сегодня.</strong> Открытие проезда подтверждено и имеет дату. Изменение числа гостей у обеих точек остаётся гипотезой до получения замеров. Сегодняшний замер даст исходную точку для следующего изменения дороги.</p>
+    <p><a href="traffic.html">Рассчитать часовой поток по своему замеру</a></p>
+  </main>
+</body>
+</html>

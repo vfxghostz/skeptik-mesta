@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Замер потока — SkepticProof</title>
+  <link rel="stylesheet" href="css/style.css">
+  <style>
+    body { overflow: auto; }
+    main { width: min(540px, 100% - 2rem); margin: 2rem auto 3rem; }
+    main h1 { font-family: var(--serif); margin: 1rem 0 .5rem; }
+    main > p { margin: .6rem 0 1rem; }
+    main a { color: var(--cobalt-ink); text-decoration: underline; }
+    form { display: grid; gap: 1rem; padding: 1rem; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+    form label { display: grid; gap: .3rem; }
+    form output:not(:empty) { display: block; padding: .65rem; background: var(--cobalt-soft); border-radius: 6px; }
+    .inputs { display: grid; grid-template-columns: 1fr 1fr; gap: .65rem; }
+    .inputs input { width: 100%; min-width: 0; }
+  </style>
+</head>
+<body>
+  <main>
+    <a href="retrospective.html">← К кейсам Garage и Saf</a>
+    <h1>Калькулятор замера потока</h1>
+    <p>Посчитайте прошедшие через одну линию машины или людей. Запишите на месте дату, время и направление движения.</p>
+    <form id="observation">
+      <label>Что считали
+        <select id="count-kind">
+          <option value="cars">Машины</option>
+          <option value="people">Пешеходы</option>
+        </select>
+      </label>
+      <div class="inputs">
+        <label>Длительность, мин <input id="count-minutes" type="number" min="1" max="1440" step="1" required></label>
+        <label>Количество <input id="count-total" type="number" min="0" max="1000000" step="1" required></label>
+      </div>
+      <button class="btn btn-primary" type="submit">Рассчитать за час</button>
+      <output id="count-result" for="count-kind count-minutes count-total" role="status"></output>
+    </form>
+    <p>Часовая интенсивность относится к интервалу наблюдения. Для оценки потока в другие часы нужны отдельные замеры.</p>
+  </main>
+  <script type="module" src="js/observations.js"></script>
+</body>
+</html>

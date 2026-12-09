@@ -41,14 +41,17 @@ const GROUP_COLORS = {
 const EMPTY = { type: 'FeatureCollection', features: [] };
 
 export class MapView {
-  constructor(container, { onMapClick, onPlaceClick, onReady, onLoading } = {}) {
+  constructor(container, { onMapClick, onPlaceClick, onFutureClick, onReady, onLoading } = {}) {
     this.container = container;
     this.onMapClick = onMapClick || (() => {});
     this.onPlaceClick = onPlaceClick || (() => {});
+    this.onFutureClick = onFutureClick || (() => {});
     this.onReady = onReady || (() => {});
     this.onLoading = onLoading || (() => {});
     this.styleKey = 'light';
-    this.data = { boundary: EMPTY, mask: EMPTY, zone: EMPTY, places: EMPTY, search: EMPTY };
+    this.data = { boundary: EMPTY, mask: EMPTY, zone: EMPTY, places: EMPTY, search: EMPTY, future: EMPTY };
+    this.futureMode = false;
+    this.futureSelectedId = null;
     this.selectedId = null;
     this.pin = null;
     this.pinPosition = null;
@@ -89,6 +92,11 @@ export class MapView {
     this.map.on('style.load', () => this._onStyleLoad());
     this.map.on('click', (e) => {
       const hits = this.map.queryRenderedFeatures(e.point, { layers: this._interactiveLayers() });
+      const future = hits.find((hit) => hit.layer.id === 'future-points');
+      if (future) {
+        this.onFutureClick(future.properties.id);
+        return;
+      }
       if (hits.length) return; // клик по маркеру обрабатывается отдельно
       this.onMapClick({ lng: e.lngLat.lng, lat: e.lngLat.lat });
     });
@@ -111,7 +119,8 @@ export class MapView {
   }
 
   _interactiveLayers() {
-    return ['places-points', 'places-clusters', 'search-points'].filter((id) => this.map.getLayer(id));
+    return (this.futureMode ? ['future-points'] : ['places-points', 'places-clusters', 'search-points'])
+      .filter((id) => this.map.getLayer(id));
   }
 
   /** Подменяет подписи на русские (name:ru), где они есть в данных OSM. */
@@ -142,6 +151,7 @@ export class MapView {
     add('zone', { type: 'geojson', data: this.data.zone });
     add('places', { type: 'geojson', data: this.data.places, cluster: true, clusterRadius: 38, clusterMaxZoom: 15 });
     add('search', { type: 'geojson', data: this.data.search });
+    add('future', { type: 'geojson', data: this.data.future });
 
     const layer = (def) => { if (!m.getLayer(def.id)) m.addLayer(def); };
     layer({ id: 'mask-fill', type: 'fill', source: 'mask', paint: { 'fill-color': '#26302c', 'fill-opacity': 0.12 } });
@@ -184,6 +194,20 @@ export class MapView {
       layout: { 'text-field': ['get', 'name'], 'text-size': 12, 'text-offset': [0, 1.2], 'text-anchor': 'top', 'text-font': ['Noto Sans Regular'], 'text-max-width': 12 },
       paint: { 'text-color': '#1b2440', 'text-halo-color': '#fff', 'text-halo-width': 1.5 },
     });
+    layer({
+      id: 'future-highlight', type: 'circle', source: 'future',
+      filter: ['==', ['get', 'id'], ''],
+      paint: { 'circle-radius': 14, 'circle-color': '#fff8ec', 'circle-opacity': 0.8, 'circle-stroke-color': '#1f3da9', 'circle-stroke-width': 2 },
+    });
+    layer({
+      id: 'future-points', type: 'circle', source: 'future',
+      paint: {
+        'circle-radius': 8,
+        'circle-color': ['case', ['==', ['get', 'status'], 'official'], '#2747d4', '#edaa42'],
+        'circle-stroke-color': ['case', ['==', ['get', 'status'], 'official'], '#fff', '#604116'],
+        'circle-stroke-width': 2,
+      },
+    });
 
     if (!this._handlersBound) {
       this._handlersBound = true;
@@ -203,7 +227,10 @@ export class MapView {
       });
       m.on('mouseenter', 'places-clusters', () => { m.getCanvas().style.cursor = 'pointer'; });
       m.on('mouseleave', 'places-clusters', () => { m.getCanvas().style.cursor = ''; });
+      m.on('mouseenter', 'future-points', () => { m.getCanvas().style.cursor = 'pointer'; });
+      m.on('mouseleave', 'future-points', () => { m.getCanvas().style.cursor = ''; });
     }
+    this._applyFutureMode();
     this._applyGroupFilter();
     if (this.selectedId) this._setSelectedState(this.selectedId, true);
   }
@@ -212,6 +239,47 @@ export class MapView {
     this.data[sourceId] = data;
     const src = this.map?.getSource(sourceId);
     if (src) src.setData(data);
+  }
+
+  setFutureMode(active) {
+    this.futureMode = active;
+    this._applyFutureMode();
+  }
+
+  _applyFutureMode() {
+    const map = this.map;
+    if (!map) return;
+    for (const id of ['places-clusters', 'places-cluster-count', 'places-points', 'search-points', 'search-labels']) {
+      if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', this.futureMode ? 'none' : 'visible');
+    }
+    for (const id of ['future-highlight', 'future-points']) {
+      if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', this.futureMode ? 'visible' : 'none');
+    }
+    if (map.getLayer('future-highlight')) map.setFilter('future-highlight', ['==', ['get', 'id'], this.futureSelectedId ?? '']);
+  }
+
+  setFutureEvents(events) {
+    this._set('future', {
+      type: 'FeatureCollection',
+      features: events.flatMap((event) => event.coordinates ? [{
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: event.coordinates },
+        properties: { id: event.id, status: event.status },
+      }] : []),
+    });
+  }
+
+  focusFutureEvent(event, { fly = false } = {}) {
+    this.futureSelectedId = event?.id ?? null;
+    const map = this.map;
+    if (!map) return;
+    if (map.getLayer('future-highlight')) map.setFilter('future-highlight', ['==', ['get', 'id'], this.futureSelectedId ?? '']);
+    if (fly && event?.coordinates) {
+      map.easeTo({
+        center: event.coordinates,
+        duration: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 550,
+      });
+    }
   }
 
   setBasemap(key) {

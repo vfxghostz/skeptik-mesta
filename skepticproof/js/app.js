@@ -12,6 +12,7 @@ import { buildSummary, buildReportHtml } from './report.js';
 import { loadZonePlacesFromTiles, checkRestrictions } from './tilesource.js';
 import { suggest, searchFull, searchKazakhstan, partitionByCity, detectCategory, reverseGeocode } from './search.js';
 import { MapView, getMapTilerKey, setMapTilerKey } from './map.js';
+import { eventsForPoint } from './future-data.js';
 import {
   requestVerification, getApiBase, setApiBase, loadHistory, saveToHistory, findInHistory,
   clearHistory, crossCheckWikidata, VerifyError, STATUS,
@@ -61,6 +62,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('#btn-demo').addEventListener('click', runDemo);
   bindSearch();
   bindTabs();
+  bindFuture();
   bindPlacesView();
   bindCard();
   bindModals();
@@ -103,6 +105,7 @@ function initMap() {
     mapView = new MapView($('#map'), {
       onMapClick: ({ lng, lat }) => setPoint(lng, lat, 'map'),
       onPlaceClick: (id, origin) => openPlaceById(id, origin),
+      onFutureClick: (id) => selectFutureEvent(id),
       onReady: () => {
         state.mapReady = true;
         const b = state.boundaries[state.cityId];
@@ -219,6 +222,7 @@ function resetAnalysis({ keepPoint }) {
   $('#results').innerHTML = '';
   closeCard();
   renderPlaceList();
+  renderFuture();
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -251,6 +255,7 @@ function setPoint(lng, lat, origin, { fly = false } = {}) {
   renderPoint();
   renderPromise();
   writeUrlState();
+  renderFuture();
 
   // Можно ли здесь открыть бизнес: суды, полиция, госорганы, кладбища, школы, водоёмы…
   restrictionController?.abort();
@@ -345,7 +350,10 @@ function bindForm() {
     $('#desc-counter').textContent = `${desc.value.length}/600`;
   });
   $('#category').addEventListener('change', (e) => { state.category = e.target.value; });
-  $$('input[name="radius"]').forEach((r) => r.addEventListener('change', (e) => { state.radius = Number(e.target.value); }));
+  $$('input[name="radius"]').forEach((r) => r.addEventListener('change', (e) => {
+    state.radius = Number(e.target.value);
+    renderFuture();
+  }));
   $('#copy-coords').addEventListener('click', async () => {
     if (!state.point) return;
     try {
@@ -689,7 +697,7 @@ function bindTabs() {
 
 function gotoView(name) {
   closeCard();
-  const tab = name === 'places' ? $('#tab-places') : $('#tab-point');
+  const tab = document.getElementById(`tab-${name}`) || $('#tab-point');
   activateTab(tab);
 }
 
@@ -716,6 +724,153 @@ function activateTab(tab) {
     const panel = document.getElementById(t.getAttribute('aria-controls'));
     if (panel) panel.hidden = !on;
   });
+  if (!tab.id.startsWith('tab-')) return;
+  const active = tab.id === 'tab-future';
+  mapView?.setFutureMode(active);
+  if (active) {
+    renderFuture();
+  } else if (future.active) {
+    stopFuturePlayback();
+    const a = state.analysis;
+    mapView?.setZone(a?.lng, a?.lat, a?.radius);
+  }
+  future.active = active;
+}
+
+const future = {
+  active: false,
+  years: [],
+  year: null,
+  visible: [],
+  selected: null,
+  timer: null,
+  cityId: null,
+};
+
+function bindFuture() {
+  $('#future-year').addEventListener('input', (event) => {
+    stopFuturePlayback();
+    future.year = future.years[event.currentTarget.valueAsNumber];
+    renderFuture();
+  });
+  $('#future-play').addEventListener('click', () => {
+    if (future.timer !== null) {
+      stopFuturePlayback();
+      return;
+    }
+    if (future.year === future.years.at(-1)) future.year = future.years[0];
+    future.timer = window.setInterval(() => {
+      const next = future.years[future.years.indexOf(future.year) + 1];
+      if (next === undefined) { stopFuturePlayback(); return; }
+      future.year = next;
+      renderFuture();
+      if (next === future.years.at(-1)) stopFuturePlayback();
+    }, 1400);
+    renderFuture();
+  });
+  $('#future-events').addEventListener('click', (event) => {
+    const button = event.target.closest('[data-future-event]');
+    if (button) selectFutureEvent(button.dataset.futureEvent, { fly: true });
+  });
+}
+
+function refreshFuturePlayback() {
+  const play = $('#future-play');
+  const running = future.timer !== null;
+  play.textContent = running ? 'Пауза' : 'Воспроизвести';
+  play.setAttribute('aria-pressed', String(running));
+}
+
+function stopFuturePlayback() {
+  window.clearInterval(future.timer);
+  future.timer = null;
+  refreshFuturePlayback();
+}
+
+function renderFuture() {
+  if ($('#view-future').hidden) return;
+  const { cityId, point, radius } = state;
+  const hasPoint = !!point && point.inside !== false;
+  $('#future-no-point').hidden = hasPoint;
+  $('#future-content').hidden = !hasPoint;
+  if (!hasPoint) {
+    future.visible = [];
+    future.selected = null;
+    stopFuturePlayback();
+    mapView?.setFutureEvents([]);
+    mapView?.setZone(null);
+    $('#future-context').textContent = 'Выберите точку в границах города, чтобы увидеть события в её зоне.';
+    return;
+  }
+
+  $('#future-context').textContent = `${CITIES[cityId].name} · Радиус ${formatDistance(radius)}`;
+  const events = eventsForPoint(cityId, point, radius);
+  future.years = [...new Set(events.flatMap((event) => event.year == null ? [] : [event.year]))].sort((a, b) => a - b);
+  if (future.cityId !== cityId || !future.years.includes(future.year)) {
+    stopFuturePlayback();
+    future.year = future.years.find((year) => year >= new Date().getFullYear()) ?? future.years.at(-1) ?? null;
+    future.selected = null;
+  }
+  future.cityId = cityId;
+  if (future.years.length < 2) stopFuturePlayback();
+  const timeline = $('#future-timeline');
+  timeline.hidden = future.years.length === 0;
+  $('#future-play').hidden = future.years.length < 2;
+  const slider = $('#future-year');
+  slider.max = String(Math.max(0, future.years.length - 1));
+  slider.value = String(Math.max(0, future.years.indexOf(future.year)));
+  slider.disabled = future.years.length < 2;
+  slider.setAttribute('aria-valuetext', String(future.year ?? ''));
+  $('#future-year-label').textContent = String(future.year ?? '');
+  $('#future-time-range').replaceChildren();
+  if (future.years.length > 1) {
+    for (const year of [future.years[0], future.years.at(-1)]) {
+      const label = document.createElement('span');
+      label.textContent = year;
+      $('#future-time-range').append(label);
+    }
+  }
+  refreshFuturePlayback();
+
+  future.visible = events.filter((event) => event.year == null || event.year <= future.year);
+  const local = future.visible.filter((event) => event.distanceM != null);
+  const unlocated = future.visible.length - local.length;
+  const note = $('#future-note');
+  note.textContent = !future.visible.length ? 'Для этой зоны в подборке пока нет подтверждённых событий и планов.'
+    : [local.length ? `События с отметкой в зоне: ${local.length}` : 'Отметок в выбранном радиусе нет',
+      unlocated ? `городской контекст без точной привязки: ${unlocated}` : ''].filter(Boolean).join(' · ');
+  $('#future-events').innerHTML = future.visible.map((event) => `
+    <li><button type="button" class="future-event" data-future-event="${esc(event.id)}" aria-pressed="false">
+      <span class="future-symbol future-symbol--${event.status === 'official' ? 'official' : 'plan'}" aria-hidden="true"></span>
+      <span><span class="future-event-title">${esc(event.title)}</span>
+        <span class="future-event-meta">${event.year ?? 'Год не указан'} · ${event.distanceM == null ? 'Городской контекст' : esc(formatDistance(event.distanceM)) + ' по прямой'}</span></span>
+    </button></li>
+  `).join('');
+  mapView?.setZone(point.lng, point.lat, radius);
+  mapView?.setFutureEvents(local);
+  selectFutureEvent(future.visible.some((event) => event.id === future.selected)
+    ? future.selected : (local[0] ?? future.visible[0])?.id);
+}
+
+function selectFutureEvent(id, { fly = false } = {}) {
+  const event = future.visible.find((item) => item.id === id);
+  future.selected = event?.id ?? null;
+  $$('#future-events [data-future-event]').forEach((item) => item.setAttribute('aria-pressed', String(item.dataset.futureEvent === future.selected)));
+  mapView?.focusFutureEvent(event, { fly });
+  const evidence = $('#future-evidence');
+  evidence.hidden = !event;
+  if (!event) { evidence.replaceChildren(); return; }
+  const source = safeUrl(event.sourceUrl);
+  const locationSource = safeUrl(event.locationSourceUrl);
+  evidence.innerHTML = `
+    <p>${event.status === 'official' ? 'Подтверждённое событие' : 'План'} · ${event.year ?? 'Срок не указан'}</p>
+    <h3 id="future-evidence-title">${esc(event.title)}</h3>
+    <p>${esc(event.summary)}</p>
+    <div class="future-source-links">
+      ${source ? `<a href="${esc(source)}" target="_blank" rel="noopener noreferrer">Открыть источник</a>` : ''}
+      ${locationSource ? `<a href="${esc(locationSource)}" target="_blank" rel="noopener noreferrer">Источник координат</a>` : ''}
+    </div>
+  `;
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -1021,6 +1176,11 @@ function openCard(place) {
 
   $('#view-point').hidden = true;
   $('#view-places').hidden = true;
+  $('#view-future').hidden = true;
+  if (future.active) {
+    stopFuturePlayback();
+    mapView?.setFutureMode(false);
+  }
   $('.panel > .tabs').hidden = true;
   $('#place-card').hidden = false;
   activateTab($('#ctab-info'));
@@ -1036,7 +1196,7 @@ function closeCard() {
   $('#place-card').hidden = true;
   $('.panel > .tabs').hidden = false;
   const sel = $('.panel > .tabs [aria-selected="true"]');
-  document.getElementById(sel.getAttribute('aria-controls')).hidden = false;
+  activateTab(sel);
   mapView?.select(null);
   state.currentPlace = null;
   if (lastFocus && document.contains(lastFocus)) lastFocus.focus({ preventScroll: true });
