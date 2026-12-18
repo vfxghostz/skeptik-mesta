@@ -8,6 +8,7 @@ export default {
     url.searchParams.delete('route');
     const origin = new URL(request.url).origin;
     const env = {
+      CATALOG_FALLBACK: true,
       GEMINI_API_KEY: process.env.GEMINI_API_KEY,
       GEMINI_MODEL: process.env.GEMINI_MODEL,
       TAVILY_API_KEY: process.env.TAVILY_API_KEY,

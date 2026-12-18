@@ -9,6 +9,8 @@
  *   POST /v1/verify    — проверка места (mode=place) или района (mode=area)
  */
 
+import { localReview } from './local-review.js';
+let searchRetryAt = 0;
 import { gatherSources, buildQueries, sourcesBlock, SEARCH_INSTRUCTIONS, buildResultFromSearch } from './websearch.js';
 import { buildPrompt, callGeminiAuto, proofModel, listModels, rankModels, probeModel, buildResult, resolveSourceUrls, UpstreamError } from './verify.js';
 
@@ -117,7 +119,7 @@ export function validateInput(body) {
           openingHours: str(p.openingHours, 120),
           brand: str(p.brand, 80),
           wikidata: /^Q\d{1,12}$/.test(p.wikidata || '') ? p.wikidata : '',
-          osm: { lastEdit: str(p.osm?.lastEdit, 40) },
+          osm: { type: str(p.osm?.type, 10), id: num(p.osm?.id), lastEdit: str(p.osm?.lastEdit, 40) },
         },
       },
     };
@@ -234,6 +236,8 @@ export default {
     if (validationError) return error('invalid_input', validationError, 400, cors);
 
     const preferred = proofModel(env.GEMINI_MODEL);
+    const fallback = () => localReview(value, env.GEMINI_API_KEY, preferred, fetchImpl).then(r => json(r, 200, cors));
+    if (env.CATALOG_FALLBACK && Date.now() < searchRetryAt) return fallback();
     try {
       // Режим 1 (бесплатный): свой поиск через Tavily + Gemini без встроенного поиска.
       if (env.TAVILY_API_KEY) {
@@ -253,6 +257,10 @@ export default {
       await resolveSourceUrls(result.sources, { fetchImpl });
       return json(result, 200, cors);
     } catch (e) {
+      if (env.CATALOG_FALLBACK && e instanceof UpstreamError && e.status === 429) {
+        searchRetryAt = Date.now() + 300000;
+        return fallback();
+      }
       if (e instanceof UpstreamError) return error(e.code, e.message, e.status, cors);
       console.error('verify failed', e && e.stack ? e.stack : e);
       return error('internal', 'Внутренняя ошибка сервера проверки.', 500, cors);

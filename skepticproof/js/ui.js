@@ -94,10 +94,12 @@ export function renderVerification(result) {
       </div>
       ${notes}
       <h3 class="block-title">Утверждения <span class="muted">${claims.length}</span></h3>
-      <ol class="claims">${claimRows || '<li class="muted">Модель не выделила проверяемых утверждений.</li>'}</ol>
+      <ol class="claims">${claimRows || '<li class="muted">Нет утверждений для показа.</li>'}</ol>
       ${list('Противоречия', result.contradictions, 'block-bad')}
       ${list('Чего не хватает для вывода', result.gaps, 'block-gap')}
-      <p class="ai-disclaimer">Статусы и пояснения написаны моделью ${esc(result.model || 'Gemini')}. Ссылки на источники получены из ${result.searchProvider === 'tavily' ? 'поиска Tavily' : 'поиска Google'}, модель их не сочиняет. Прежде чем принимать решение, откройте источники.</p>
+      <p class="ai-disclaimer">${result.searchProvider === 'catalog'
+        ? (result.model ? 'Gemini проанализировал материалы каталога.' : 'Материалы каталога без оценки ИИ.')
+        : `Статусы и пояснения написаны моделью ${esc(result.model || 'Gemini')}. Ссылки на источники получены из ${result.searchProvider === 'tavily' ? 'поиска Tavily' : 'поиска Google'}, модель их не сочиняет. Прежде чем принимать решение, откройте источники.`}</p>
     </div>`;
 }
 

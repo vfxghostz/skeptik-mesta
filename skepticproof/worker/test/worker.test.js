@@ -496,3 +496,30 @@ test('Carbon is rejected both as the configured model and as a fallback', async 
   assert.equal(response.status, 429);
   assert.deepEqual(attempted, ['/v1beta/models/gemini-3.5-flash-lite:generateContent']);
 });
+
+test('Vercel falls back to text Gemini, then to scoped facts without inventing a verdict', async () => {
+  resetModelCache();
+  const config = { ...env, CATALOG_FALLBACK: true };
+  const area = { mode:'area', city:{id:'aktobe',name:'Актобе'}, area:{lat:50.270851,lon:57.138458,radiusM:1000} };
+  let searches = 0;
+  let offline = false;
+  const fetchImpl = async (url, init) => {
+    if (new URL(url).pathname === '/v1beta/models') return Response.json({models:[]});
+    const body = JSON.parse(init.body);
+    if (body.tools) searches++;
+    if (body.tools || offline) return Response.json({error:{message:'quota'}},{status:429});
+    return Response.json(geminiResponse({text:JSON.stringify({...modelJson, claims:[{text:'Факт из публикации',status:'partial',sources:[1]}]})}));
+  };
+  const run = async body => (await worker.fetch(req(body),config,{}, {fetch:fetchImpl})).json();
+  const review = await run(area);
+  assert.equal(review.searchProvider,'catalog');
+  assert.ok(review.model && review.sources.length);
+  offline = true;
+  const facts = await run(area);
+  assert.equal(facts.model,null);
+  assert.equal(facts.overall.status,'insufficient');
+  assert.match(JSON.stringify(facts),/Saya Park/);
+  area.area.radiusM = 300;
+  assert.doesNotMatch(JSON.stringify(await run(area)),/Saya Park/);
+  assert.equal(searches,1);
+});
