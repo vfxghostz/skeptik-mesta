@@ -508,12 +508,15 @@ test('Vercel falls back to text Gemini, then to scoped facts without inventing a
     const body = JSON.parse(init.body);
     if (body.tools) searches++;
     if (body.tools || offline) return Response.json({error:{message:'quota'}},{status:429});
-    return Response.json(geminiResponse({text:JSON.stringify({...modelJson, claims:[{text:'Факт из публикации',status:'partial',sources:[1]}]})}));
+    return Response.json(geminiResponse({text:JSON.stringify({...modelJson, summary:'План [2]', overall:{status:'confirmed'}, claims:[{text:'Факт из публикации',status:'confirmed',sources:[2]}]})}));
   };
   const run = async body => (await worker.fetch(req(body),config,{}, {fetch:fetchImpl})).json();
   const review = await run(area);
   assert.equal(review.searchProvider,'catalog');
   assert.ok(review.model && review.sources.length);
+  assert.equal(review.overall.status,'partial');
+  assert.equal(review.claims[0].status,'partial');
+  assert.equal(review.summary,'План');
   offline = true;
   const facts = await run(area);
   assert.equal(facts.model,null);

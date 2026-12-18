@@ -36,6 +36,14 @@ export async function localReview(input, apiKey, model, fetchImpl) {
       const response = await callGemini({ apiKey, model, prompt, fetchImpl, googleSearch:false, timeoutMs:18000 });
       const review = buildResultFromSearch({geminiResponse:response, mode:input.mode, model, results, queries:[]});
       if (review.grounded) {
+        // Catalogue excerpts cannot establish actual opening dates or current operation.
+        for (const item of [review.overall, ...review.claims]) {
+          if (item.status === 'confirmed') item.status = 'partial';
+        }
+        // Only claim references are renumbered by buildResultFromSearch.
+        const stripRefs = text => text.replace(/\s*\[[\d,\s]+\]/g, '');
+        review.summary = stripRefs(review.summary);
+        review.overall.explanation = stripRefs(review.overall.explanation);
         review.searchProvider = 'catalog';
         review.notes.unshift('Поиск в интернете недоступен. Gemini использовал только указанные материалы.');
         return review;
