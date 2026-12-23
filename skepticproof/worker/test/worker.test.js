@@ -480,6 +480,31 @@ test('обещание: без района и адреса — один пои�
   assert.equal(q.length, 1);
 });
 
+test('проверка проходимости передаёт модели ближайшие объекты и оставляет оценку при исчерпании квоты', async () => {
+  const { localReview } = await import('../src/local-review.js');
+  const body = { ...promiseBody, promise: {
+    ...promiseBody.promise, text: 'Здесь высокая проходимость', radiusM: 500,
+    businessDescription: 'Кофейня навынос',
+    mapContext: { source: 'tiles', groups: [
+      { group: 'transport', count: 2, nearest: { name: 'Школа №81', type: 'Остановка', distanceM: 170 } },
+      { group: 'anchors', count: 1, nearest: { name: 'Парк за пределами зоны', distanceM: 900 } },
+    ] },
+  } };
+  const { value } = validateInput(body);
+  let sent = '';
+  const review = await localReview(value, 'testing', 'gemini-3.5-flash-lite', async (_url, init) => {
+    sent = JSON.parse(init.body).contents[0].parts[0].text;
+    return new Response('{}', { status: 429 });
+  });
+  assert.match(sent, /Кофейня навынос/);
+  assert.match(sent, /Остановка, 170 м по прямой/);
+  assert.doesNotMatch(sent, /Парк за пределами зоны/);
+  assert.match(review.summary, /170 м по прямой/);
+  assert.equal(review.overall.status, 'insufficient');
+  assert.equal(review.model, null);
+  assert.ok(review.sources.some(evidence => evidence.domain === 'www.openstreetmap.org'));
+});
+
 test('Carbon is rejected both as the configured model and as a fallback', async () => {
   resetModelCache();
   const attempted = [];

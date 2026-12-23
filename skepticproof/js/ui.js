@@ -66,6 +66,7 @@ export function renderVerification(result) {
   const sourcesById = new Map((result.sources || []).map((s) => [s.id, s]));
   const claims = result.claims || [];
   const overall = result.overall || {};
+  const businessReview = result.mode === 'promise' || result.mode === 'area';
 
   const notes = (result.notes || []).map((n) => `<p class="notice">${esc(n)}</p>`).join('');
 
@@ -78,7 +79,7 @@ export function renderVerification(result) {
       <p class="claim-text">${esc(c.text)}</p>
       ${c.explanation ? `<p class="claim-why">${esc(c.explanation)}</p>` : ''}
       ${!c.sourceIds?.length && (c.status === 'confirmed' || c.status === 'partial')
-        ? '<p class="claim-flag">Вывод не привязан к конкретному источнику. Считайте его неподтверждённым, пока не проверите сами.</p>' : ''}
+        ? '<p class="claim-flag">Для вывода не указан источник.</p>' : ''}
     </li>`).join('');
 
   const list = (title, items, cls) => (items && items.length
@@ -90,16 +91,18 @@ export function renderVerification(result) {
       <div class="overall overall-${(STATUS[overall.status] || STATUS.insufficient).tone}">
         <div class="overall-row">${statusTag(overall.status, { long: true })}<span class="check-date">Проверено ${esc(fmtDate(result.checkedAt, true))}</span></div>
         ${result.summary ? `<p class="overall-summary">${esc(result.summary)}</p>` : ''}
-        ${overall.explanation ? `<p class="overall-why">${esc(overall.explanation)}</p>` : ''}
+        ${overall.explanation && overall.explanation !== result.summary ? `<p class="overall-why">${esc(overall.explanation)}</p>` : ''}
       </div>
       ${notes}
       <h3 class="block-title">Утверждения <span class="muted">${claims.length}</span></h3>
       <ol class="claims">${claimRows || '<li class="muted">Нет утверждений для показа.</li>'}</ol>
       ${list('Противоречия', result.contradictions, 'block-bad')}
-      ${list('Чего не хватает для вывода', result.gaps, 'block-gap')}
+      ${businessReview && result.gaps?.length
+        ? `<details class="area-sources"><summary>Границы оценки</summary>${list('Каких данных не хватает', result.gaps, 'block-gap')}</details>`
+        : list('Чего не хватает для вывода', result.gaps, 'block-gap')}
       <p class="ai-disclaimer">${result.searchProvider === 'catalog'
-        ? (result.model ? 'Gemini проанализировал материалы каталога.' : 'Материалы каталога без оценки ИИ.')
-        : `Статусы и пояснения написаны моделью ${esc(result.model || 'Gemini')}. Ссылки на источники получены из ${result.searchProvider === 'tavily' ? 'поиска Tavily' : 'поиска Google'}, модель их не сочиняет. Прежде чем принимать решение, откройте источники.`}</p>
+        ? (result.model ? 'Оценка Gemini по доступным материалам карты и каталога.' : 'Оценка по доступным материалам карты и каталога.')
+        : `Оценка Gemini по материалам в разделе «Источники».`}</p>
     </div>`;
 }
 

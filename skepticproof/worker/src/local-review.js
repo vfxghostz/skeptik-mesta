@@ -1,6 +1,7 @@
 import { eventsForPoint } from '../../js/future-data.js';
 import { buildPrompt, callGemini, classifySource } from './verify.js';
 import { buildResultFromSearch, SEARCH_INSTRUCTIONS, sourcesBlock } from './websearch.js';
+import { mapEvidence, trafficAssessment } from './map-evidence.js';
 
 async function placeRecord(place, fetchImpl) {
   const { type, id } = place.osm;
@@ -23,6 +24,8 @@ async function placeRecord(place, fetchImpl) {
 export async function localReview(input, apiKey, model, fetchImpl) {
   const point = input[input.mode];
   const results = input.place ? await placeRecord(point, fetchImpl) : [];
+  const evidence = mapEvidence(point);
+  if (evidence) results.push(evidence);
   for (const e of eventsForPoint(input.city.id, {lat:point.lat, lng:point.lon}, point.radiusM ?? 5000)) {
     const distance = e.distanceM == null ? 'Городской проект без точной привязки.' :
       `До ориентира около ${Math.round(e.distanceM)} м по прямой.`;
@@ -45,7 +48,6 @@ export async function localReview(input, apiKey, model, fetchImpl) {
         review.summary = stripRefs(review.summary);
         review.overall.explanation = stripRefs(review.overall.explanation);
         review.searchProvider = 'catalog';
-        review.notes.unshift('Поиск в интернете недоступен. Gemini использовал только указанные материалы.');
         return review;
       }
     } catch { /* Retain sourced facts even if text generation is unavailable. */ }
@@ -55,10 +57,12 @@ export async function localReview(input, apiKey, model, fetchImpl) {
     const [type,typeLabel] = classifySource(domain);
     return {id:i+1,title,url,domain,type,typeLabel,resolved:true,supports:[title]};
   });
+  const assessment = trafficAssessment(input.promise);
   return {mode:input.mode, model:null, searchProvider:'catalog', checkedAt:new Date().toISOString(),
     grounded:!!sources.length, sources, sourcesFound:sources.length, searchQueries:[],
-    summary: results.length ? 'Сведения по выбранной точке и городу' : 'В каталоге нет публикаций для этой зоны.',
-    overall:{status:'insufficient', explanation:'Онлайн-проверка недоступна. Итоговый вывод не сформирован.'},
+    summary: assessment || (evidence ? 'Объекты вокруг точки по данным карты' :
+      results.length ? 'Сведения по выбранной точке и городу' : 'В каталоге нет публикаций для этой зоны.'),
+    overall:{status:'insufficient', explanation:''},
     claims:results.map((r,i)=>({id:'c'+(i+1),text:r.title,status:'insufficient',explanation:r.content,sourceIds:[i+1]})),
     contradictions:[], gaps:[], notes:[]};
 }

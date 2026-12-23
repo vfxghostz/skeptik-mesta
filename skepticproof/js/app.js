@@ -1483,6 +1483,35 @@ function renderPromise() {
   bindFootnotes(box);
 }
 
+function mapContextForCheck(places, source) {
+  const groups = ['transport', 'anchors', 'competitors'].flatMap(group => {
+    const matches = places.filter(place => place.group === group && Number.isFinite(place.distance));
+    const closest = matches.reduce((nearest, place) => !nearest || place.distance < nearest.distance ? place : nearest, null);
+    if (!closest) return [];
+    return [{ group, count: matches.length, nearest: {
+      name: closest.name || '', type: closest.type, distanceM: Math.round(closest.distance),
+    } }];
+  });
+  return groups.length ? { source, groups } : undefined;
+}
+
+async function promiseMapContext(point, city, radiusM, categoryId, signal) {
+  const analysis = state.analysis;
+  if (analysis?.lat === point.lat && analysis.lng === point.lng && analysis.radius === radiusM && analysis.category === categoryId) {
+    return mapContextForCheck(state.places, analysis.source);
+  }
+  const boundary = state.boundaries[city.id] || approximateBoundary(city);
+  try {
+    const { places } = await loadZonePlacesFromTiles({
+      lat: point.lat, lng: point.lng, radiusM, categoryId, city, boundary,
+      signal: AbortSignal.any([signal, AbortSignal.timeout(4500)]),
+    });
+    return mapContextForCheck(dedupePlaces(places), 'tiles');
+  } catch {
+    return undefined;
+  }
+}
+
 async function runPromiseCheck() {
   const err = $('#promise-error');
   const text = $('#promise-text').value.trim();
@@ -1502,6 +1531,8 @@ async function runPromiseCheck() {
   const prev = state.checks.get(key);
   if (prev?.status === 'running') return;
   const city = CITIES[state.cityId];
+  const radiusM = state.radius;
+  const categoryId = state.category;
   const controller = new AbortController();
   const check = { status: 'running', startedAt: Date.now(), controller };
   state.checks.set(key, check);
@@ -1518,10 +1549,13 @@ async function runPromiseCheck() {
       lon: p.lng,
       address: p.address || '',
       district: p.district || '',
-      businessCategory: BUSINESS_CATEGORIES[state.category]?.label || '',
+      radiusM,
+      businessCategory: BUSINESS_CATEGORIES[categoryId]?.label || '',
+      businessDescription: state.description || '',
     },
   };
   try {
+    payload.promise.mapContext = await promiseMapContext(p, city, radiusM, categoryId, controller.signal);
     const result = await requestVerification(payload, { signal: controller.signal });
     check.status = 'done';
     check.result = result;
@@ -1574,6 +1608,7 @@ async function runAreaCheck() {
       businessDescription: (state.description || '').slice(0, 600),
       osmConstruction: construction,
       osmTransit: metro,
+      mapContext: mapContextForCheck(state.places, a.source),
     },
   };
   try {
