@@ -480,7 +480,7 @@ test('обещание: без района и адреса — один пои�
   assert.equal(q.length, 1);
 });
 
-test('проверка проходимости передаёт модели ближайшие объекты и оставляет оценку при исчерпании квоты', async () => {
+test('при сбое онлайн-поиска проходимость оценивается по объектам внутри заданной зоны', async () => {
   const { localReview } = await import('../src/local-review.js');
   const body = { ...promiseBody, promise: {
     ...promiseBody.promise, text: 'Здесь высокая проходимость', radiusM: 500,
@@ -491,14 +491,14 @@ test('проверка проходимости передаёт модели б
     ] },
   } };
   const { value } = validateInput(body);
-  let sent = '';
-  const review = await localReview(value, 'testing', 'gemini-3.5-flash-lite', async (_url, init) => {
-    sent = JSON.parse(init.body).contents[0].parts[0].text;
+  let calls = 0;
+  const review = await localReview(value, 'testing', 'gemini-3.5-flash-lite', async () => {
+    calls++;
     return new Response('{}', { status: 429 });
   });
-  assert.match(sent, /Кофейня навынос/);
-  assert.match(sent, /Остановка, 170 м по прямой/);
-  assert.doesNotMatch(sent, /Парк за пределами зоны/);
+  assert.equal(calls, 0);
+  assert.match(JSON.stringify(review), /Остановка, 170 м по прямой/);
+  assert.doesNotMatch(JSON.stringify(review), /Парк за пределами зоны/);
   assert.match(review.summary, /170 м по прямой/);
   assert.equal(review.overall.status, 'insufficient');
   assert.equal(review.model, null);
