@@ -134,8 +134,9 @@ export function validateInput(body) {
     if (!inKz(lat, lon)) return { error: 'Координаты точки должны быть в Казахстане.' };
     const text = str(pr.text, 500);
     if (text.length < 8) return { error: 'Опишите обещание подробнее — хотя бы несколько слов.' };
-    const radiusM = Math.round(num(pr.radiusM));
-    const mapContext = radiusM >= 100 && radiusM <= 5000 ? parseMapContext(pr.mapContext, radiusM) : undefined;
+    const requestedRadius = Math.round(num(pr.radiusM));
+    const validRadius = requestedRadius >= 100 && requestedRadius <= 5000;
+    const mapContext = validRadius ? parseMapContext(pr.mapContext, requestedRadius) : undefined;
     return {
       value: {
         mode, city,
@@ -145,7 +146,7 @@ export function validateInput(body) {
           district: str(pr.district, 100),
           businessCategory: str(pr.businessCategory, 80),
           businessDescription: str(pr.businessDescription, 600),
-          ...(mapContext ? { radiusM, mapContext } : {}),
+          ...(validRadius ? { radiusM: requestedRadius, mapContext } : {}),
         },
       },
     };

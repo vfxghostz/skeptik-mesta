@@ -26,7 +26,8 @@ export async function localReview(input, apiKey, model, fetchImpl) {
   const results = input.place ? await placeRecord(point, fetchImpl) : [];
   const evidence = mapEvidence(point);
   if (evidence) results.push(evidence);
-  for (const e of eventsForPoint(input.city.id, {lat:point.lat, lng:point.lon}, point.radiusM ?? 5000)) {
+  const events = eventsForPoint(input.city.id, {lat:point.lat, lng:point.lon}, point.radiusM ?? 5000);
+  for (const e of events) {
     const distance = e.distanceM == null ? 'Городской проект без точной привязки.' :
       `До ориентира около ${Math.round(e.distanceM)} м по прямой.`;
     results.push({title:e.title, url:e.sourceUrl, content:`${e.summary} ${distance}`});
@@ -57,7 +58,7 @@ export async function localReview(input, apiKey, model, fetchImpl) {
     const [type,typeLabel] = classifySource(domain);
     return {id:i+1,title,url,domain,type,typeLabel,resolved:true,supports:[title]};
   });
-  const assessment = trafficAssessment(input.promise);
+  const assessment = trafficAssessment(input.promise, events);
   return {mode:input.mode, model:null, searchProvider:'catalog', checkedAt:new Date().toISOString(),
     grounded:!!sources.length, sources, sourcesFound:sources.length, searchQueries:[],
     summary: assessment || (evidence ? 'Объекты вокруг точки по данным карты' :

@@ -33,12 +33,16 @@ export function mapEvidence(point) {
   };
 }
 
-export function trafficAssessment(promise) {
+export function trafficAssessment(promise, events = []) {
   if (!promise || !/проходим|трафик|поток|людно/i.test(promise.text)) return '';
-  const entries = promise.mapContext?.groups || [];
-  const nearby = entries.filter(entry => entry.group !== 'competitors').sort((a, b) => a.distanceM - b.distanceM)[0];
+  const mapped = (promise.mapContext?.groups || []).filter(entry => entry.group !== 'competitors').map(entry => ({
+    name: entry.name || entry.type || (entry.group === 'transport' ? 'Остановка' : 'Точка притяжения'),
+    distanceM: entry.distanceM,
+    implication: entry.group === 'transport' ? 'даёт ориентир по доступности на транспорте' : 'может притягивать посетителей в эту часть района',
+  }));
+  const published = events.filter(event => event.trafficSignal && Number.isFinite(event.distanceM) && event.distanceM <= (promise.radiusM ?? 1000))
+    .map(event => ({ ...event.trafficSignal, distanceM: Math.round(event.distanceM) }));
+  const nearby = [...mapped, ...published].sort((a, b) => a.distanceM - b.distanceM)[0];
   if (!nearby) return '';
-  const label = nearby.name || nearby.type || (nearby.group === 'transport' ? 'Остановка' : 'Точка притяжения');
-  const implication = nearby.group === 'transport' ? 'даёт ориентир по доступности на транспорте' : 'может притягивать посетителей в эту часть района';
-  return `По карте «${label}» находится в ${nearby.distanceM} м по прямой и ${implication}. Оценивайте ставку аренды без надбавки за обещанный поток у входа.`;
+  return `${nearby.name} в ${nearby.distanceM} м по прямой ${nearby.implication}. Оценивайте ставку аренды без надбавки за обещанный поток у входа.`;
 }
